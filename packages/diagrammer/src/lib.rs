@@ -1,6 +1,7 @@
 pub mod cdsl;
 pub mod error;
 pub mod ir;
+pub mod structurizr;
 
 pub use cdsl::parse_cdsl;
 pub use error::{Error, ErrorKind};
@@ -12,6 +13,7 @@ pub use ir::{
     StyleAttribute, StyleRule, StyleRuleKind, Styles, UserPermission, UserRole, View, ViewKind,
     ViewScope, ViewSelector, Visibility, Workspace, WorkspaceScope, canonicalize,
 };
+pub use structurizr::parse_official;
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
