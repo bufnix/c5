@@ -43,10 +43,13 @@ fn run_check(args: &[String]) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         },
-        Some("dsl") => {
-            eprintln!("{path}: official DSL parser not implemented");
-            return ExitCode::FAILURE;
-        }
+        Some("dsl") => match diagrammer::parse_official(&content) {
+            Ok(ws) => ws,
+            Err(err) => {
+                eprintln!("{path}: {err}");
+                return ExitCode::FAILURE;
+            }
+        },
         _ => {
             eprintln!("{path}: unsupported file extension (expected .cdsl or .dsl)");
             return ExitCode::FAILURE;
