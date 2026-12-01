@@ -1,0 +1,6 @@
+# cargo-nextest settings for `mise run test`.
+# Add `[[profile.default.overrides]]` entries with `priority = 100` for tests
+# longer than ~8 s so they start first and overlap with shorter tests.
+
+[profile.default]
+slow-timeout = { period = "30s", terminate-after = 4 }

@@ -1,0 +1,11 @@
+[env]
+SOURCE_DATE_EPOCH = "315532800"
+
+# rustc's default rust-lld passes -fuse-ld=lld first and the last -fuse-ld wins,
+# so this flag links with mold without breaking mbx cache modeling.
+# mold is supplied by mise (`mise install`) or the Nix dev shell.
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-Clink-arg=-fuse-ld=mold"]
+
+[target.aarch64-unknown-linux-gnu]
+rustflags = ["-Clink-arg=-fuse-ld=mold"]

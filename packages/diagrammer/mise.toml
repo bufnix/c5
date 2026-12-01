@@ -1,0 +1,7 @@
+[tasks.check]
+description = "Check diagrammer"
+run = "cargo check -p diagrammer --all-targets"
+
+[tasks.test]
+description = "Test diagrammer"
+run = "cargo nextest run -p diagrammer --locked --no-tests=pass"

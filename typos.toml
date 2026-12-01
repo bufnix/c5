@@ -1,0 +1,18 @@
+# Spell check for code, docs, and file names: `mise run lint:typos`.
+# Allow a word here only when it is a name, term of art, or deliberate fragment.
+
+[files]
+extend-exclude = [
+  "vendor/",
+  "*.lock",
+  "structurizr-compact-dsl-reference.html",
+]
+
+[default]
+extend-ignore-re = [
+  "`[0-9a-f]{7,12}`",
+]
+
+[default.extend-words]
+cdsl = "cdsl"
+structurizr = "structurizr"

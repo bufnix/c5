@@ -1,0 +1,16 @@
+# mise
+mise.local.toml
+
+# Nix
+.direnv/
+result
+
+# Rust
+target/
+mutants.out/
+**/*.rs.bk
+**/fuzz/artifacts/
+**/fuzz/corpus/
+
+# macOS
+.DS_Store

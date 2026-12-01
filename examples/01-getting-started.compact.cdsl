@@ -1,0 +1,7 @@
+p User
+sys ss: Software System
+User -> ss | Uses
+
+views
+ctx ss * lr
+theme default

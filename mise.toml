@@ -1,0 +1,153 @@
+min_version = "2026.9.2"
+monorepo_root = true
+
+[monorepo]
+config_roots = ["apps/*", "packages/*"]
+lockfile = true
+
+[tools]
+# Linker for Linux builds (see .cargo/config.toml).
+mold = { version = "2.42.1", os = ["linux"] }
+# Toolchain channel. Latest stable is the default; reproducibility lives in
+# mise.lock (`mise lock`). Run `scripts/use-nightly.sh` (or `init.sh rust <dir>
+# --nightly`) to switch this one line to nightly.
+# `mr_boxington = true` routes cargo invocations through mbx so linked worktrees
+# share compiled outputs without sharing a target/ directory. Bypass with
+# `MBX_DISABLE=1 mise exec -- cargo ...`.
+rust = { version = "latest", components = "clippy,rustfmt,llvm-tools", mr_boxington = true }
+mr-boxington = "1.30.0"
+"github:nextest-rs/nextest" = { version = "0.9.146", version_prefix = "cargo-nextest-" }
+"github:Boshen/cargo-shear" = "1.14.1"
+"github:taiki-e/cargo-llvm-cov" = "0.9.1"
+"github:taiki-e/cargo-hack" = "0.6.46"
+"aqua:EmbarkStudios/cargo-deny" = "0.20.2"
+"cargo:cargo-mutants" = "27.1.0"
+"cargo:cargo-fuzz" = "0.13.2"
+"cargo:bacon" = "3.26.0"
+"aqua:crate-ci/typos" = "1.52.2"
+"github:opengrep/opengrep" = { version = "2.0.0", bin = "opengrep" }
+"aqua:j178/prek" = "0.5.11"
+
+[env]
+# Pin diagnostic width so mbx cache keys match across terminal sizes.
+__CARGO_TEST_TTY_WIDTH_DO_NOT_USE_THIS = "100"
+# Copy cached objects instead of hard-linking so mtimes stay isolated per checkout.
+MBX_RESTORE_HARDLINK = "false"
+MBX_GC_MAX_SIZE = "{{ get_env(name='MBX_GC_MAX_SIZE', default='40GiB') }}"
+
+[tasks.install]
+description = "Fetch Cargo workspace dependencies"
+run = "cargo fetch"
+
+[tasks.check]
+description = "Check the Cargo workspace"
+run = "cargo check --workspace --all-targets --locked"
+
+[tasks.fmt]
+description = "Format Rust with rustfmt (rustfmt.toml)"
+run = "cargo fmt --all"
+
+[tasks.lint]
+description = "Run every static check: rustfmt, clippy, dependencies, spelling, and opengrep"
+depends = [":lint:rust", ":lint:deps", ":lint:typos", ":lint:opengrep"]
+
+[tasks."lint:rust"]
+description = "Check rustfmt and run clippy with warnings denied"
+run = ["cargo fmt --all --check", "cargo clippy --workspace --all-targets --locked -- -D warnings"]
+
+[tasks."lint:deps"]
+description = "Check dependency licenses, advisories, bans, sources (cargo-deny) and unused crates (cargo-shear)"
+run = ["cargo deny --locked check", "cargo shear --locked"]
+
+[tasks."lint:features"]
+description = "Check every crate with each of its features on its own (cargo-hack)"
+run = "cargo hack check --workspace --each-feature --no-dev-deps --offline"
+
+[tasks."lint:typos"]
+description = "Check spelling in code and docs (typos.toml)"
+run = "typos"
+
+[tasks."lint:opengrep"]
+description = "Run repository opengrep rules (.opengrep/)"
+run = "opengrep scan --config .opengrep --error --quiet --disable-version-check"
+
+[tasks.test]
+description = "Run tests with nextest; pass -p <crate> to test one crate"
+run = "cargo nextest run --locked --no-tests=pass --workspace"
+
+[tasks.coverage]
+description = "Measure test coverage with cargo-llvm-cov and nextest; pass -p <crate>, --html or --lcov"
+run = "cargo llvm-cov nextest --locked --workspace"
+
+[tasks.mutants]
+description = "Mutation-test Rust with cargo-mutants: the diff against origin/main by default, or pass -p <crate> / --file <path>"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+if [ "$#" -eq 0 ]; then
+  base=$(git merge-base HEAD "${MUTANTS_BASE:-origin/main}")
+  mkdir -p target
+  git diff "$base" -- '*.rs' > target/mutants.diff
+  set -- --in-diff target/mutants.diff
+fi
+cargo mutants "$@"
+'''
+
+[tasks.bench]
+description = "Run benchmarks; pass -p <crate> to run one crate"
+run = "cargo bench --locked --workspace"
+
+[tasks."toolchain:nightly"]
+description = "Ensure a nightly Rust toolchain with Miri is installed for miri and fuzz"
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+if rustc --version | grep -q nightly; then
+  rustup component add miri rust-src llvm-tools-preview
+else
+  rustup toolchain install "${RUST_NIGHTLY:-nightly}" --profile minimal --component miri,rust-src,llvm-tools-preview
+fi
+'''
+
+[tasks.miri]
+description = "Run tests under Miri to catch undefined behavior; pass -p <crate> and test filters"
+depends = [":toolchain:nightly"]
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+if rustc --version | grep -q nightly; then
+  cargo miri nextest run --locked "$@"
+else
+  cargo "+${RUST_NIGHTLY:-nightly}" miri nextest run --locked "$@"
+fi
+'''
+
+[tasks.fuzz]
+description = "Fuzz a crate with cargo-fuzz on nightly: mise run fuzz <crate> <target> [-- <libFuzzer flags>]"
+depends = [":toolchain:nightly"]
+run = '''
+#!/usr/bin/env bash
+set -euo pipefail
+if [ "$#" -lt 2 ]; then
+  echo "usage: mise run fuzz <crate> <target> [-- <libFuzzer flags>]" >&2
+  echo "crates with targets:" $(ls -d packages/*/fuzz apps/*/fuzz 2>/dev/null | cut -d/ -f2) >&2
+  exit 2
+fi
+crate=$1 target=$2
+shift 2
+dir=$(ls -d "packages/$crate" "apps/$crate" 2>/dev/null | head -n 1)
+cd "$dir"
+if rustc --version | grep -q nightly; then
+  cargo fuzz run "$target" "$@"
+else
+  cargo "+${RUST_NIGHTLY:-nightly}" fuzz run "$target" "$@"
+fi
+'''
+
+[tasks.build]
+description = "Build release binaries in the dist profile"
+run = "cargo build --profile dist --locked"
+
+[tasks.hooks]
+description = "Install prek Git hooks (prek.toml) for pre-commit and pre-push"
+run = "prek install --hook-type pre-commit --hook-type pre-push"

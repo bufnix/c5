@@ -1,0 +1,16 @@
+[package]
+name = "diagrammer-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "diagrammer"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+diagrammer.workspace = true

@@ -1,0 +1,40 @@
+ws E-Commerce
+!ids hier
+p Shopper
+sys Store
+  ct Web [Next.js] #Web
+  ct Orders [Go] #Service
+  ct db: Orders DB [PostgreSQL] #Database
+Shopper -> Store.Web [HTTPS] | Browses
+Store.Web -> Store.Orders [gRPC] | Places orders
+Store.Orders -> Store.db [TCP] | Persists
+env Live
+  dg dg1: Primary
+  node AWS [AWS Cloud]
+    infra ALB [AWS ALB] | Routes traffic
+    node ECS Cluster [AWS ECS] (2..6)
+      inst webInst: Store.Web (dg1)
+        hc HTTP https://shop.example.com/health 30 5000
+      inst ordInst: Store.Orders (dg1)
+    node RDS [AWS RDS]
+      inst Store.db (dg1)
+  ALB -> webInst [HTTPS] | Forwards
+
+views
+ct Store StoreContainers * lr
+flt StoreContainers NoDB -#Database | Without database
+dyn Store Checkout lr | Order checkout flow
+  Shopper -> Store.Web [HTTPS] | Submits cart
+  Store.Web -> Store.Orders [gRPC] | Creates order
+  Store.Orders -> Store.db | Inserts row
+dep Store Live LiveDeploy * tb
+
+styles
+rel Relationship: routing Orthogonal style dashed thickness 2 color #707070
+
+cfg
+scope sys
+vis priv
+users
+  alice@example.com w
+  bob@example.com r

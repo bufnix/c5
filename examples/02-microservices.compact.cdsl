@@ -1,0 +1,26 @@
+ws Microservices
+p User
+sys Platform
+  ct gw: API Gateway [Kong] #Gateway
+  ct Auth [Go] #Service
+  ct Users [Go] #Service
+  ct Billing [Go] #Service
+  ct notify: Notifications [Node.js] #Service
+  ct bus: Event Bus [Kafka] #Queue
+  ct pg: Primary DB [PostgreSQL] #Database
+  ct redis: Cache [Redis] #Database
+User -> gw [HTTPS] | Calls
+gw -> Auth,Users,Billing [gRPC] | Routes
+Auth,Users,Billing -> pg [SQL] | Reads/writes
+Auth,Users -> redis [RESP] | Caches
+Auth,Users,Billing -> bus [Kafka] | Publishes
+notify -> bus [Kafka] | Subscribes
+
+views
+ctx Platform Ctx * lr
+ct Platform Cts * lr
+
+styles
+el Database: shape Cylinder bg #2563eb color #fff
+el Queue: shape Pipe bg #d97706 color #fff
+el Gateway: shape Hexagon bg #059669 color #fff

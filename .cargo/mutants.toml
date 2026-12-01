@@ -1,0 +1,6 @@
+# cargo-mutants settings for `mise run mutants` (docs/tooling.md).
+test_tool = "nextest"
+exclude_globs = [
+  "vendor/**",
+  "**/fuzz/**",
+]

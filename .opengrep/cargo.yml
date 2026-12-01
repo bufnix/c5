@@ -1,0 +1,30 @@
+rules:
+  - id: crate-version-from-workspace
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      Workspace crates take their version from [workspace.package] in the root
+      Cargo.toml: write `version.workspace = true`.
+    pattern-regex: (?m)^version\s*=\s*"
+    paths:
+      include:
+        - "/packages/*/Cargo.toml"
+        - "/apps/*/Cargo.toml"
+
+  - id: shared-cargo-target-dir
+    languages: [regex]
+    severity: ERROR
+    message: >-
+      Do not point every checkout at one target or build directory. Cargo
+      compares path crates by mtime, so a worktree can silently pick up
+      another worktree's build of the same crate. mbx already shares compiler
+      outputs between checkouts.
+    pattern-regex: (?m)^\s*(target-dir|build-dir|CARGO_TARGET_DIR|CARGO_BUILD_TARGET_DIR|CARGO_BUILD_BUILD_DIR)\s*=
+    paths:
+      include:
+        - "/.cargo/config.toml"
+        - "/**/.cargo/config.toml"
+        - "/mise.toml"
+        - "/**/mise.toml"
+        - "/.envrc"
+        - "/flake.nix"

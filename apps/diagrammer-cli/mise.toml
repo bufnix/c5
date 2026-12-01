@@ -1,0 +1,7 @@
+[tasks.check]
+description = "Check diagrammer-cli"
+run = "cargo check -p diagrammer-cli --all-targets"
+
+[tasks.test]
+description = "Test diagrammer-cli"
+run = "cargo nextest run -p diagrammer-cli --locked --no-tests=pass"
