@@ -1,37 +1,112 @@
-# diagrammer
+# C5
 
-A transpiler between Structurizr DSL for C4 diagrams and CDSL, a compact, token-efficient syntax for the same model.
+A transpiler between Structurizr DSL for C4 diagrams and C5, the Compact Context Container Component Code model. Write architecture models in a compact, token-efficient `.cdsl` syntax, or convert existing `.dsl` workspaces back and forth.
 
-See `structurizr-compact-dsl-reference.html` for the CDSL v1.0 grammar and `examples/` for paired workspaces in both syntaxes.
+See `structurizr-compact-dsl-reference.html` for the grammar and `examples/` for paired `.dsl` and `.cdsl` workspaces.
+
+<table>
+<tr>
+<th>C4 <code>.dsl</code></th>
+<th>C5 <code>.cdsl</code></th>
+</tr>
+<tr>
+<td valign="top">
+
+```dsl
+workspace "Shop" {
+    model {
+        User = person "User"
+        Store = softwareSystem "Store" {
+            web = container "Web App" "" "React"
+            api = container "API" "" "Rust"
+            db = container "Database" "" "PostgreSQL" "Database"
+        }
+        User -> web "Uses" "HTTPS"
+        web -> api "Calls" "JSON"
+        api -> db "Reads/writes" "SQL"
+    }
+    views {
+        container Store "Containers" {
+            include *
+            autoLayout lr
+        }
+        styles {
+            element "Person" {
+                shape Person
+                background #08427b
+                color #ffffff
+            }
+            element "Container" {
+                background #438dd5
+                color #ffffff
+            }
+            element "Database" {
+                shape Cylinder
+                background #1168bd
+                color #ffffff
+            }
+        }
+    }
+}
+```
+
+</td>
+<td valign="top">
+
+```text
+ws Shop
+p User
+sys Store
+  ct web: Web App [React]
+  ct api: API [Rust]
+  ct db: Database [PostgreSQL] #Database
+User -> web [HTTPS] | Uses
+web -> api [JSON] | Calls
+api -> db [SQL] | Reads/writes
+
+views
+ct Store Containers * lr
+
+styles
+el Person: shape Person bg #08427b color #fff
+el Container: bg #438dd5 color #fff
+el Database: shape Cylinder bg #1168bd color #fff
+```
+
+</td>
+</tr>
+</table>
+
+![Rendered Store container diagram](docs/example.png)
+
+## Building and installing from source
+
+```sh
+cargo install --path apps/diagrammer-cli
+```
+
+To build without installing, run `cargo build --release -p diagrammer-cli`, which writes `target/release/c5`.
 
 ## Usage
 
 ```sh
-cargo run -p diagrammer-cli -- cdsl2dsl examples/02-microservices.compact.cdsl
-cargo run -p diagrammer-cli -- dsl2cdsl examples/02-microservices.official.dsl
-cargo run -p diagrammer-cli -- check examples/03-big-bank.official.dsl
-cargo run -p diagrammer-cli -- verify examples
+c5 expand examples/02-microservices.cdsl
+c5 compact examples/02-microservices.dsl
+c5 check examples/03-big-bank.dsl
+c5 verify examples
 ```
 
-- `cdsl2dsl <file>` transpiles CDSL to Structurizr DSL on stdout.
-- `dsl2cdsl <file>` transpiles Structurizr DSL to CDSL on stdout.
+- `expand <file>` transpiles `.cdsl` to Structurizr `.dsl` on stdout.
+- `compact <file>` transpiles Structurizr `.dsl` to `.cdsl` on stdout.
 - `check <file>` parses a `.cdsl` or `.dsl` file and prints element, relationship, and view counts.
-- `verify <dir>` checks each `.compact.cdsl` and `.official.dsl` pair for equivalence and round-trips both ways.
+- `verify <dir>` checks each `.cdsl` and `.dsl` pair for equivalence and round-trips both ways.
 
 ## Rendering
 
-`scripts/render.sh` transpiles a CDSL file, validates it with Structurizr, exports PlantUML and a static site, and renders PNG and SVG images into `build/render/<name>/`. Requires Docker.
+`scripts/render.sh` expands a `.cdsl` file, validates it with Structurizr, exports PlantUML and a static site, and renders PNG and SVG images into `build/render/<name>/`. Requires Docker.
 
 ```sh
 ./scripts/render.sh diagrams/render-pipeline.cdsl
 ```
 
 Leave out `theme default` in rendered workspaces. The Structurizr cloud theme host is retired, so `theme default` breaks export.
-
-## Development
-
-```sh
-cargo test --workspace
-```
-
-The library is in `packages/diagrammer`, the CLI in `apps/diagrammer-cli`. See `docs/tooling.md` for `mise` tasks and dev tooling.
