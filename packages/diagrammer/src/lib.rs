@@ -1,6 +1,15 @@
 pub mod error;
+pub mod ir;
 
 pub use error::{Error, ErrorKind};
+pub use ir::{
+    Archetype, ArchetypeKind, AutoLayout, ComponentsDirective, Configuration, Directives,
+    DocsDirective, DynamicStep, DynamicStepTarget, Element, ElementKind, FilterMode, HealthCheck,
+    IdentifierScope, ImageSource, ImpliedRelationships, LayoutDirection, Perspective,
+    PluginDirective, Relationship, RemovedRelationship, ScriptDirective, Selector, SelectorKind,
+    StyleAttribute, StyleRule, StyleRuleKind, Styles, UserPermission, UserRole, View, ViewKind,
+    ViewScope, ViewSelector, Visibility, Workspace, WorkspaceScope, canonicalize,
+};
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
