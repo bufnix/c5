@@ -13,7 +13,7 @@ pub use ir::{
     StyleAttribute, StyleRule, StyleRuleKind, Styles, UserPermission, UserRole, View, ViewKind,
     ViewScope, ViewSelector, Visibility, Workspace, WorkspaceScope, canonicalize,
 };
-pub use structurizr::parse_official;
+pub use structurizr::{parse_official, print_official};
 
 pub fn version() -> &'static str {
     env!("CARGO_PKG_VERSION")
