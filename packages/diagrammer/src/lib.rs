@@ -3,7 +3,7 @@ pub mod error;
 pub mod ir;
 pub mod structurizr;
 
-pub use cdsl::parse_cdsl;
+pub use cdsl::{parse_cdsl, print_cdsl};
 pub use error::{Error, ErrorKind};
 pub use ir::{
     Archetype, ArchetypeKind, AutoLayout, ComponentsDirective, Configuration, Directives,
