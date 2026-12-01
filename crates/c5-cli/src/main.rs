@@ -33,14 +33,14 @@ fn run_check(args: &[String]) -> ExitCode {
     };
 
     let workspace = match Path::new(path).extension().and_then(|ext| ext.to_str()) {
-        Some("cdsl") => match diagrammer::parse_cdsl(&content) {
+        Some("cdsl") => match c5::parse_cdsl(&content) {
             Ok(ws) => ws,
             Err(err) => {
                 eprintln!("{path}: {err}");
                 return ExitCode::FAILURE;
             }
         },
-        Some("dsl") => match diagrammer::parse_official(&content) {
+        Some("dsl") => match c5::parse_official(&content) {
             Ok(ws) => ws,
             Err(err) => {
                 eprintln!("{path}: {err}");
@@ -83,9 +83,9 @@ fn run_expand(args: &[String]) -> ExitCode {
         }
     };
 
-    match diagrammer::parse_cdsl(&content) {
+    match c5::parse_cdsl(&content) {
         Ok(ws) => {
-            print!("{}", diagrammer::print_official(&ws));
+            print!("{}", c5::print_official(&ws));
             ExitCode::SUCCESS
         }
         Err(err) => {
@@ -109,9 +109,9 @@ fn run_compact(args: &[String]) -> ExitCode {
         }
     };
 
-    match diagrammer::parse_official(&content) {
+    match c5::parse_official(&content) {
         Ok(ws) => {
-            print!("{}", diagrammer::print_cdsl(&ws));
+            print!("{}", c5::print_cdsl(&ws));
             ExitCode::SUCCESS
         }
         Err(err) => {
@@ -189,46 +189,45 @@ fn verify_pair(dir: &Path, stem: &str) -> Result<(usize, usize, usize), String> 
     let official_src = fs::read_to_string(&official_path)
         .map_err(|err| format!("{}: {err}", official_path.display()))?;
 
-    let compact_ws =
-        diagrammer::parse_cdsl(&compact_src).map_err(|err| format!("parse cdsl: {err}"))?;
+    let compact_ws = c5::parse_cdsl(&compact_src).map_err(|err| format!("parse cdsl: {err}"))?;
     let official_ws =
-        diagrammer::parse_official(&official_src).map_err(|err| format!("parse dsl: {err}"))?;
+        c5::parse_official(&official_src).map_err(|err| format!("parse dsl: {err}"))?;
 
-    let canon_compact = diagrammer::canonicalize(&compact_ws);
-    let canon_official = diagrammer::canonicalize(&official_ws);
-    if let Some(diff) = diagrammer::first_diff(&canon_compact, &canon_official) {
+    let canon_compact = c5::canonicalize(&compact_ws);
+    let canon_official = c5::canonicalize(&official_ws);
+    if let Some(diff) = c5::first_diff(&canon_compact, &canon_official) {
         return Err(format!("cdsl vs dsl mismatch at {diff}"));
     }
 
-    let printed_official = diagrammer::print_official(&compact_ws);
-    let reparsed_official = diagrammer::parse_official(&printed_official)
-        .map_err(|err| format!("reparse cdsl->dsl: {err}"))?;
-    let canon_cdsl_to_dsl = diagrammer::canonicalize(&reparsed_official);
-    if let Some(diff) = diagrammer::first_diff(&canon_compact, &canon_cdsl_to_dsl) {
+    let printed_official = c5::print_official(&compact_ws);
+    let reparsed_official =
+        c5::parse_official(&printed_official).map_err(|err| format!("reparse cdsl->dsl: {err}"))?;
+    let canon_cdsl_to_dsl = c5::canonicalize(&reparsed_official);
+    if let Some(diff) = c5::first_diff(&canon_compact, &canon_cdsl_to_dsl) {
         return Err(format!("cdsl->dsl mismatch at {diff}"));
     }
 
-    let printed_cdsl_back = diagrammer::print_cdsl(&reparsed_official);
-    let reparsed_cdsl_back = diagrammer::parse_cdsl(&printed_cdsl_back)
+    let printed_cdsl_back = c5::print_cdsl(&reparsed_official);
+    let reparsed_cdsl_back = c5::parse_cdsl(&printed_cdsl_back)
         .map_err(|err| format!("reparse cdsl->dsl->cdsl: {err}"))?;
-    let canon_cdsl_back = diagrammer::canonicalize(&reparsed_cdsl_back);
-    if let Some(diff) = diagrammer::first_diff(&canon_compact, &canon_cdsl_back) {
+    let canon_cdsl_back = c5::canonicalize(&reparsed_cdsl_back);
+    if let Some(diff) = c5::first_diff(&canon_compact, &canon_cdsl_back) {
         return Err(format!("cdsl->dsl->cdsl mismatch at {diff}"));
     }
 
-    let printed_cdsl = diagrammer::print_cdsl(&official_ws);
+    let printed_cdsl = c5::print_cdsl(&official_ws);
     let reparsed_cdsl =
-        diagrammer::parse_cdsl(&printed_cdsl).map_err(|err| format!("reparse dsl->cdsl: {err}"))?;
-    let canon_dsl_to_cdsl = diagrammer::canonicalize(&reparsed_cdsl);
-    if let Some(diff) = diagrammer::first_diff(&canon_official, &canon_dsl_to_cdsl) {
+        c5::parse_cdsl(&printed_cdsl).map_err(|err| format!("reparse dsl->cdsl: {err}"))?;
+    let canon_dsl_to_cdsl = c5::canonicalize(&reparsed_cdsl);
+    if let Some(diff) = c5::first_diff(&canon_official, &canon_dsl_to_cdsl) {
         return Err(format!("dsl->cdsl mismatch at {diff}"));
     }
 
-    let printed_official_back = diagrammer::print_official(&reparsed_cdsl);
-    let reparsed_official_back = diagrammer::parse_official(&printed_official_back)
+    let printed_official_back = c5::print_official(&reparsed_cdsl);
+    let reparsed_official_back = c5::parse_official(&printed_official_back)
         .map_err(|err| format!("reparse dsl->cdsl->dsl: {err}"))?;
-    let canon_official_back = diagrammer::canonicalize(&reparsed_official_back);
-    if let Some(diff) = diagrammer::first_diff(&canon_official, &canon_official_back) {
+    let canon_official_back = c5::canonicalize(&reparsed_official_back);
+    if let Some(diff) = c5::first_diff(&canon_official, &canon_official_back) {
         return Err(format!("dsl->cdsl->dsl mismatch at {diff}"));
     }
 

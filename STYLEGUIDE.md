@@ -4,7 +4,7 @@ This guide covers open-ended choices that no linter checks. Objective formatting
 
 ## Code organization
 
-- Keep binaries thin. Put parsing, model, and printing logic in `packages/diagrammer` and keep `apps/diagrammer-cli` to argument parsing, file IO, and exit codes.
+- Keep binaries thin. Put parsing, model, and printing logic in `crates/c5` and keep `crates/c5-cli` to argument parsing, file IO, and exit codes.
 - Prefer small, pure functions over methods that reach into shared mutable state.
 - Match the naming, idioms, and structure of surrounding modules. Parser functions take a `&str` or a cursor and return `Result<_, Error>`.
 

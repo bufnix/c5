@@ -37,7 +37,7 @@ docker info >/dev/null 2>&1 || {
 }
 
 echo "==> build"
-cargo build --quiet --release --manifest-path "$root/Cargo.toml" -p diagrammer-cli
+cargo build --quiet --release --manifest-path "$root/Cargo.toml" -p c5-cli
 
 echo "==> transpile"
 rm -rf "$out"

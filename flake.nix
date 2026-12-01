@@ -1,5 +1,5 @@
 {
-  description = "diagrammer development environment";
+  description = "c5 development environment";
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 

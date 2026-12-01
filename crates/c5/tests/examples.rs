@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use diagrammer::{canonicalize, parse_cdsl, parse_official, print_cdsl, print_official};
+use c5::{canonicalize, parse_cdsl, parse_official, print_cdsl, print_official};
 
 #[test]
 fn example_pairs_round_trip() {

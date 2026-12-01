@@ -1,9 +1,16 @@
 [package]
-name = "diagrammer"
+name = "c5-cli"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[[bin]]
+name = "c5"
+path = "src/main.rs"
+
 [lints]
 workspace = true
+
+[dependencies]
+c5.workspace = true

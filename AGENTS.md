@@ -2,6 +2,6 @@
 - write commit subjects as `area: task` in 50 characters or fewer, where the task finishes the sentence "Applying this commit will...", e.g. `cdsl: parse indented element blocks`
 - never write code comments: no `//`, no `///`, no `//!`, no `/* */`. Names, types, and tests carry the meaning
 - write the minimum tests that prove the goal. The critical case is the four workspaces in `examples/` transpiling both ways. Do not add per-construct unit tests, doctests, or property tests
-- verify the goal with `cargo test -p diagrammer --test examples` and by running the CLI over every fixture in `examples/`
+- verify the goal with `cargo test -p c5 --test examples` and by running the CLI over every fixture in `examples/`
 - when you change a process, first make it checkable by a tool if you can, by changing that tool's config. A rule a tool can check objectively lives only in its config, never also in prose that has to be kept in sync
 - keep prose style guides for open-ended preferences, and end them with a link to the linter or formatter config that enforces the rest

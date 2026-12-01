@@ -1,0 +1,7 @@
+[tasks.check]
+description = "Check c5"
+run = "cargo check -p c5 --all-targets"
+
+[tasks.test]
+description = "Test c5"
+run = "cargo nextest run -p c5 --locked --no-tests=pass"

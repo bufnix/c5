@@ -82,10 +82,10 @@ el Database: shape Cylinder bg #1168bd color #fff
 ## Building and installing from source
 
 ```sh
-cargo install --path apps/diagrammer-cli
+cargo install --path crates/c5-cli
 ```
 
-To build without installing, run `cargo build --release -p diagrammer-cli`, which writes `target/release/c5`.
+To build without installing, run `cargo build --release -p c5-cli`, which writes `target/release/c5`.
 
 ## Usage
 

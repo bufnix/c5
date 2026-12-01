@@ -3,12 +3,12 @@
 version = 4
 
 [[package]]
-name = "diagrammer"
+name = "c5"
 version = "0.1.0"
 
 [[package]]
-name = "diagrammer-cli"
+name = "c5-cli"
 version = "0.1.0"
 dependencies = [
- "diagrammer",
+ "c5",
 ]

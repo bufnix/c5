@@ -8,8 +8,7 @@ rules:
     pattern-regex: (?m)^version\s*=\s*"
     paths:
       include:
-        - "/packages/*/Cargo.toml"
-        - "/apps/*/Cargo.toml"
+        - "/crates/*/Cargo.toml"
 
   - id: shared-cargo-target-dir
     languages: [regex]
