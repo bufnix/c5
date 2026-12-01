@@ -2,6 +2,7 @@ pub mod cdsl;
 pub mod error;
 pub mod ir;
 
+pub use cdsl::parse_cdsl;
 pub use error::{Error, ErrorKind};
 pub use ir::{
     Archetype, ArchetypeKind, AutoLayout, ComponentsDirective, Configuration, Directives,
