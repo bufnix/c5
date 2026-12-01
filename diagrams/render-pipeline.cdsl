@@ -1,33 +1,36 @@
-ws c5 | Compact DSL to rendered Structurizr diagrams
-p author: Diagram Author | Writes CDSL and runs the render script
+ws c5 | C5 DSL to rendered Structurizr diagrams
+p author: Diagram Author | Writes C5 DSL and runs the render script
 
-sys pipeline: Render Pipeline | Turns one compact source file into Structurizr diagrams
-  ct cdsl: CDSL Source [.cdsl] | Workspace definition kept in version control
-  ct cli: c5 CLI [Rust] | Parses CDSL and prints official Structurizr DSL
-  ct dsl: Official DSL [.dsl] | Structurizr workspace written to the build directory
-  ct validate: Structurizr CLI [Docker] | Validates the workspace and exports PlantUML
-  ct plantuml: PlantUML [Docker] | Renders the exported source to PNG and SVG
+sys pipeline: Render Pipeline | Renders C5 DSL into Structurizr diagrams and a static site
+  ct render: Render Script [Bash] | Orchestrates expansion, validation, and image rendering
+  ct cli: c5 CLI [Rust] | Checks and expands C5 DSL to Structurizr DSL
+  ct structurizr: Structurizr CLI [Docker] | Validates Structurizr DSL and exports PlantUML and static site
+  ct plantuml: PlantUML [Docker] | Renders PlantUML sources to PNG and SVG
+  ct out: Build Directory [Filesystem] #Store | Stores Structurizr DSL, PlantUML, static site, and images
 
-author -> cdsl | Writes
-cdsl -> cli | Transpiles
-cli -> dsl | Emits
-dsl -> validate | Validates and exports
-validate -> plantuml | Renders
-plantuml -> author | Returns PNG and SVG diagrams
+author -> render [C5 DSL] | Runs with .cdsl file
+render -> cli [CLI] | Checks and expands C5 DSL
+render -> out [Structurizr DSL] | Writes workspace.dsl
+render -> structurizr [Docker] | Runs validate and export
+structurizr -> out [Volume mount] | Validates Structurizr DSL, writes PlantUML and site
+render -> plantuml [Docker] | Runs image render
+plantuml -> out [Volume mount] | Reads PlantUML, writes PNG and SVG
 
 views
 ctx pipeline SystemContext * lr
 ct pipeline Containers * lr
 
-dyn pipeline Render | From CDSL to an image
-  author -> cdsl | Writes
-  cdsl -> cli | Transpiles
-  cli -> dsl | Emits
-  dsl -> validate | Validates
-  validate -> plantuml | Renders
-  plantuml -> author | Done
+dyn pipeline Render | From C5 DSL to PNG and SVG
+  author -> render | Runs with C5 DSL
+  render -> cli | Checks and expands C5 DSL
+  render -> out | Writes Structurizr DSL
+  render -> structurizr | Runs validate and export
+  structurizr -> out | Validates Structurizr DSL, writes PlantUML and site
+  render -> plantuml | Runs image render
+  plantuml -> out | Reads PlantUML, writes PNG and SVG
 
 styles
 el Person: shape Person bg #08427b color #fff
 el Software System: bg #1168bd color #fff
 el Container: shape RoundedBox bg #438dd5 color #fff
+el Store: shape Folder bg #2b6cb0 color #fff
