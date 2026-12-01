@@ -9,8 +9,7 @@ lockfile = true
 # Linker for Linux builds (see .cargo/config.toml).
 mold = { version = "2.42.1", os = ["linux"] }
 # Toolchain channel. Latest stable is the default; reproducibility lives in
-# mise.lock (`mise lock`). Run `scripts/use-nightly.sh` (or `init.sh rust <dir>
-# --nightly`) to switch this one line to nightly.
+# mise.lock (`mise lock`).
 # `mr_boxington = true` routes cargo invocations through mbx so linked worktrees
 # share compiled outputs without sharing a target/ directory. Bypass with
 # `MBX_DISABLE=1 mise exec -- cargo ...`.

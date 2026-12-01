@@ -6,7 +6,7 @@ Every check in this repository runs through a `mise` task, and every rule a tool
 
 Tool versions are pinned in [`mise.toml`](../mise.toml) and `mise.lock`. Crate versions are pinned in `Cargo.lock`.
 
-With Nix, enter the dev shell first (`direnv allow` or `nix develop`). It supplies native build libraries and `mold` on Linux. Then run:
+With Nix, enter the dev shell first via `direnv allow` or `nix develop`. It supplies `mise`, `pkg-config`, `openssl`, and `mold` on Linux. Then run:
 
 ```sh
 mise install
@@ -14,7 +14,7 @@ mise run install
 mise run hooks
 ```
 
-`mise.toml` runs Cargo through `mr-boxington` (`mbx`) so linked worktrees share compiled dependency artifacts without sharing a `target/` directory. Set `MBX_DISABLE=1` to bypass the cache for one command.
+`mise.toml` runs Cargo through `mr-boxington`, or `mbx`, so linked worktrees share compiled dependency artifacts without sharing a `target/` directory. Set `MBX_DISABLE=1` to bypass the cache for one command.
 
 ## When to run what
 
@@ -24,6 +24,7 @@ mise run hooks
 | Before each commit | Whitespace, line endings, merge markers, large files, TOML syntax, private keys, typos, rustfmt | `prek`, installed by `mise run hooks` |
 | Before each push | Clippy with `-D warnings`, opengrep, and `cargo-deny` when Cargo files changed | `prek` |
 | Before a PR | All static checks and workspace tests | `mise run lint`, `mise run test` |
+| Rendering diagrams | Transpile a `.cdsl` file, validate with Structurizr, export PlantUML and PNG/SVG | `mise run render -- <file.cdsl>` |
 | Now and then | Coverage, mutation testing, Miri, fuzzing, feature matrix, benchmarks | `mise run coverage`, `mutants`, `miri`, `fuzz`, `lint:features`, `bench` |
 
 `mise run fmt` formats the workspace. Skip a hook once with `SKIP=<hook id> git commit` or `git push`. `mise exec -- prek run --all-files` runs every pre-commit hook over the whole tree.
@@ -41,41 +42,12 @@ mise run hooks
 | cargo-llvm-cov | Line and branch coverage of the nextest run | `coverage` | none |
 | cargo-mutants | Tests that miss a mutated line | `mutants` | [`.cargo/mutants.toml`](../.cargo/mutants.toml) |
 | Miri | Undefined behavior in unsafe code | `miri` | [`mise.toml`](../mise.toml) |
-| cargo-fuzz | Panics and hangs on generated input | `fuzz` | `fuzz/` crate next to the target crate |
-| divan | Micro-benchmarks with per-iteration setup | `bench` | `[[bench]]` in a crate's `Cargo.toml` |
-| proptest | Property tests inside `cargo test` and nextest | `test` | `proptest.workspace = true` in dev-dependencies |
+| cargo-fuzz | Panics and hangs on generated input | `fuzz` | `crates/<crate>/fuzz/` standalone workspace |
 | bacon | Rebuild, lint, or test on save | `bacon` | [`bacon.toml`](../bacon.toml) |
 
-Extra arguments pass through to the underlying tool, for example `mise run test -p example` or `mise run coverage -p example --html`.
+Extra arguments pass through to the underlying tool, for example `mise run test -p c5` or `mise run coverage -p c5 --html`.
 
-`mise.toml` tracks the `latest` stable channel by default (or `nightly` when scaffolded with `--nightly`), and `mise.lock` pins the resolved release for reproducibility. Miri and fuzzing require nightly: on a stable workspace, `mise run toolchain:nightly` installs the latest `nightly` toolchain via `rustup` (override with `RUST_NIGHTLY`), and on a nightly workspace they use the workspace toolchain directly.
-
-### Adding a benchmark
-
-`divan` is a workspace dev-dependency. Add it to the crate's `Cargo.toml`:
-
-```toml
-[dev-dependencies]
-divan.workspace = true
-
-[[bench]]
-name = "slug"
-harness = false
-```
-
-See [`packages/example/benches/slug.rs`](../packages/example/benches/slug.rs) for the template. Add `criterion` with `html_reports` when you need statistical comparisons and HTML charts.
-
-### Adding a property test
-
-`proptest` is pinned with the `attr-macro` feature, which provides `#[property_test]`. See [`packages/example/src/lib.rs`](../packages/example/src/lib.rs). Commit `proptest-regressions/` files whenever a shrunk failure lands there.
-
-### Adding a fuzz target
-
-Fuzz targets live in a standalone `fuzz/` workspace inside the crate they test so nightly dependencies never enter the main `Cargo.lock`. Copy [`packages/example/fuzz`](../packages/example/fuzz), rename the package and path dependency, and run:
-
-```sh
-mise run fuzz example slug -- -max_total_time=60
-```
+`mise.toml` tracks the `latest` stable channel by default, and `mise.lock` pins the resolved release for reproducibility. Miri and fuzzing require nightly: `mise run toolchain:nightly` installs the latest `nightly` toolchain via `rustup`, overridable with `RUST_NIGHTLY`.
 
 ## Across languages
 
