@@ -5,7 +5,7 @@
 extend-exclude = [
   "vendor/",
   "*.lock",
-  "structurizr-compact-dsl-reference.html",
+  "docs/reference.html",
 ]
 
 [default]
