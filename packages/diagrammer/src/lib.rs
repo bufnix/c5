@@ -11,7 +11,7 @@ pub use ir::{
     IdentifierScope, ImageSource, ImpliedRelationships, LayoutDirection, Perspective,
     PluginDirective, Relationship, RemovedRelationship, ScriptDirective, Selector, SelectorKind,
     StyleAttribute, StyleRule, StyleRuleKind, Styles, UserPermission, UserRole, View, ViewKind,
-    ViewScope, ViewSelector, Visibility, Workspace, WorkspaceScope, canonicalize,
+    ViewScope, ViewSelector, Visibility, Workspace, WorkspaceScope, canonicalize, first_diff,
 };
 pub use structurizr::{parse_official, print_official};
 

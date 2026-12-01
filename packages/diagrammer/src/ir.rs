@@ -887,3 +887,126 @@ fn rewrite_view(view: &mut View, map: &CanonicalMap) {
         }
     }
 }
+
+pub fn first_diff(left: &Workspace, right: &Workspace) -> Option<String> {
+    if left == right {
+        return None;
+    }
+    if left.name != right.name {
+        return Some(format!("name: {:?} != {:?}", left.name, right.name));
+    }
+    if left.description != right.description {
+        return Some(format!(
+            "description: {:?} != {:?}",
+            left.description, right.description
+        ));
+    }
+    if left.extends != right.extends {
+        return Some(format!(
+            "extends: {:?} != {:?}",
+            left.extends, right.extends
+        ));
+    }
+    if left.properties != right.properties {
+        return Some(format!(
+            "properties: {:?} != {:?}",
+            left.properties, right.properties
+        ));
+    }
+    if left.archetypes != right.archetypes {
+        return Some(format!(
+            "archetypes: {:?} != {:?}",
+            left.archetypes, right.archetypes
+        ));
+    }
+    if left.elements != right.elements {
+        if left.elements.len() != right.elements.len() {
+            return Some(format!(
+                "elements.len: {} != {}",
+                left.elements.len(),
+                right.elements.len()
+            ));
+        }
+        for (idx, (l, r)) in left.elements.iter().zip(&right.elements).enumerate() {
+            if l != r {
+                return Some(format!("elements[{idx}]: {l:?} != {r:?}"));
+            }
+        }
+    }
+    if left.relationships != right.relationships {
+        if left.relationships.len() != right.relationships.len() {
+            return Some(format!(
+                "relationships.len: {} != {}",
+                left.relationships.len(),
+                right.relationships.len()
+            ));
+        }
+        for (idx, (l, r)) in left
+            .relationships
+            .iter()
+            .zip(&right.relationships)
+            .enumerate()
+        {
+            if l != r {
+                return Some(format!("relationships[{idx}]: {l:?} != {r:?}"));
+            }
+        }
+    }
+    if left.removed_relationships != right.removed_relationships {
+        return Some(format!(
+            "removed_relationships: {:?} != {:?}",
+            left.removed_relationships, right.removed_relationships
+        ));
+    }
+    if left.selectors != right.selectors {
+        return Some(format!(
+            "selectors: {:?} != {:?}",
+            left.selectors, right.selectors
+        ));
+    }
+    if left.views != right.views {
+        if left.views.len() != right.views.len() {
+            return Some(format!(
+                "views.len: {} != {}",
+                left.views.len(),
+                right.views.len()
+            ));
+        }
+        for (idx, (l, r)) in left.views.iter().zip(&right.views).enumerate() {
+            if l != r {
+                return Some(format!("views[{idx}]: {l:?} != {r:?}"));
+            }
+        }
+    }
+    if left.styles != right.styles {
+        return Some(format!("styles: {:?} != {:?}", left.styles, right.styles));
+    }
+    if left.themes != right.themes {
+        return Some(format!("themes: {:?} != {:?}", left.themes, right.themes));
+    }
+    if left.terminology != right.terminology {
+        return Some(format!(
+            "terminology: {:?} != {:?}",
+            left.terminology, right.terminology
+        ));
+    }
+    if left.view_properties != right.view_properties {
+        return Some(format!(
+            "view_properties: {:?} != {:?}",
+            left.view_properties, right.view_properties
+        ));
+    }
+    if left.configuration != right.configuration {
+        return Some(format!(
+            "configuration: {:?} != {:?}",
+            left.configuration, right.configuration
+        ));
+    }
+    if left.directives != right.directives {
+        return Some(format!(
+            "directives: {:?} != {:?}",
+            left.directives, right.directives
+        ));
+    }
+    Some("workspaces differ".to_owned())
+}
