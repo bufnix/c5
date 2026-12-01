@@ -1,24 +1,327 @@
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
 use crate::ir::{
     Archetype, ArchetypeKind, AutoLayout, ComponentsDirective, Configuration, Directives,
     DocsDirective, DynamicStep, DynamicStepTarget, Element, ElementKind, FilterMode, HealthCheck,
-    ImageSource, ImpliedRelationships, Perspective, Relationship, RemovedRelationship, Selector,
-    SelectorKind, StyleAttribute, StyleRule, StyleRuleKind, View, ViewKind, ViewScope,
-    ViewSelector, Workspace,
+    IdentifierScope, ImageSource, ImpliedRelationships, Perspective, Relationship,
+    RemovedRelationship, Selector, SelectorKind, StyleAttribute, StyleRule, StyleRuleKind, View,
+    ViewKind, ViewScope, ViewSelector, Workspace,
 };
 
 pub fn print_official(workspace: &Workspace) -> String {
-    let mut printer = Printer { out: String::new() };
+    let plan = WorkspacePlan::build(workspace);
+    let mut printer = Printer {
+        out: String::new(),
+        plan: &plan,
+    };
     printer.print_workspace(workspace);
     printer.out
 }
 
-struct Printer {
-    out: String,
+struct ElementPlan {
+    index: usize,
+    printable_id: String,
+    children: Vec<ElementPlan>,
 }
 
-impl Printer {
+struct WorkspacePlan {
+    hierarchical: bool,
+    elements: Vec<ElementPlan>,
+    dotted_paths: Vec<String>,
+    raw_paths: Vec<Vec<String>>,
+    scope_ancestors: Vec<Vec<usize>>,
+    element_paths: HashMap<String, usize>,
+    element_flat: HashMap<String, usize>,
+    scope_descendants: HashMap<usize, HashMap<String, usize>>,
+}
+
+impl WorkspacePlan {
+    fn build(workspace: &Workspace) -> Self {
+        let mut taken = collect_taken_ids(workspace);
+        let mut builder = PlanBuilder {
+            next_index: 0,
+            dotted_paths: Vec::new(),
+            raw_paths: Vec::new(),
+            scope_ancestors: Vec::new(),
+            element_paths: HashMap::new(),
+            element_flat: HashMap::new(),
+            scope_descendants: HashMap::new(),
+        };
+        let mut raw_path_stack = Vec::new();
+        let mut printable_path_stack = Vec::new();
+        let mut scope_stack = Vec::new();
+        let elements = workspace
+            .elements
+            .iter()
+            .map(|el| {
+                builder.build_element(
+                    el,
+                    &mut taken,
+                    &mut raw_path_stack,
+                    &mut printable_path_stack,
+                    &mut scope_stack,
+                )
+            })
+            .collect();
+        Self {
+            hierarchical: workspace.directives.identifiers == Some(IdentifierScope::Hierarchical),
+            elements,
+            dotted_paths: builder.dotted_paths,
+            raw_paths: builder.raw_paths,
+            scope_ancestors: builder.scope_ancestors,
+            element_paths: builder.element_paths,
+            element_flat: builder.element_flat,
+            scope_descendants: builder.scope_descendants,
+        }
+    }
+
+    fn resolve_element_index(
+        &self,
+        raw: &str,
+        raw_path_stack: &[String],
+        scope_stack: &[usize],
+    ) -> Option<usize> {
+        if let Some(&idx) = self.element_paths.get(raw) {
+            return Some(idx);
+        }
+        if !raw_path_stack.is_empty() {
+            let relative = format!("{}.{raw}", raw_path_stack.join("."));
+            if let Some(&idx) = self.element_paths.get(&relative) {
+                return Some(idx);
+            }
+        }
+        for &ancestor_idx in scope_stack.iter().rev() {
+            if let Some(descendants) = self.scope_descendants.get(&ancestor_idx)
+                && let Some(&idx) = descendants.get(raw)
+            {
+                return Some(idx);
+            }
+        }
+        self.element_flat.get(raw).copied()
+    }
+
+    fn resolve_ref(&self, raw: &str, raw_path_stack: &[String], scope_stack: &[usize]) -> String {
+        if !self.hierarchical {
+            return raw.to_owned();
+        }
+        if let Some(idx) = self.resolve_element_index(raw, raw_path_stack, scope_stack) {
+            let path = &self.dotted_paths[idx];
+            if !path.is_empty() {
+                return path.clone();
+            }
+        }
+        raw.to_owned()
+    }
+
+    fn scope_for_element(&self, raw: &str) -> (&[String], &[usize]) {
+        if let Some(idx) = self.resolve_element_index(raw, &[], &[]) {
+            (&self.raw_paths[idx], &self.scope_ancestors[idx])
+        } else {
+            (&[], &[])
+        }
+    }
+}
+
+struct PlanBuilder {
+    next_index: usize,
+    dotted_paths: Vec<String>,
+    raw_paths: Vec<Vec<String>>,
+    scope_ancestors: Vec<Vec<usize>>,
+    element_paths: HashMap<String, usize>,
+    element_flat: HashMap<String, usize>,
+    scope_descendants: HashMap<usize, HashMap<String, usize>>,
+}
+
+impl PlanBuilder {
+    fn build_element(
+        &mut self,
+        el: &Element,
+        taken: &mut HashSet<String>,
+        raw_path_stack: &mut Vec<String>,
+        printable_path_stack: &mut Vec<String>,
+        scope_stack: &mut Vec<usize>,
+    ) -> ElementPlan {
+        let index = self.next_index;
+        self.next_index += 1;
+
+        let is_group = el.kind == ElementKind::Group;
+        let printable_id = if is_group {
+            String::new()
+        } else if !el.id.is_empty() {
+            el.id.clone()
+        } else {
+            allocate_unique_id(&synthesize_base_id(el), taken)
+        };
+
+        let dotted_path = if is_group {
+            String::new()
+        } else {
+            printable_path_stack.push(printable_id.clone());
+            printable_path_stack.join(".")
+        };
+        self.dotted_paths.push(dotted_path);
+
+        let contributes_raw_path = !is_group && !el.id.is_empty();
+        if contributes_raw_path {
+            raw_path_stack.push(el.id.clone());
+            let raw_full = raw_path_stack.join(".");
+            self.element_paths.entry(raw_full).or_insert(index);
+            self.element_flat.entry(el.id.clone()).or_insert(index);
+            for &ancestor_idx in scope_stack.iter() {
+                self.scope_descendants
+                    .entry(ancestor_idx)
+                    .or_default()
+                    .entry(el.id.clone())
+                    .or_insert(index);
+            }
+        }
+
+        scope_stack.push(index);
+        self.raw_paths.push(raw_path_stack.clone());
+        self.scope_ancestors.push(scope_stack.clone());
+
+        let children = el
+            .children
+            .iter()
+            .map(|child| {
+                self.build_element(
+                    child,
+                    taken,
+                    raw_path_stack,
+                    printable_path_stack,
+                    scope_stack,
+                )
+            })
+            .collect();
+
+        scope_stack.pop();
+        if contributes_raw_path {
+            raw_path_stack.pop();
+        }
+        if !is_group {
+            printable_path_stack.pop();
+        }
+
+        ElementPlan {
+            index,
+            printable_id,
+            children,
+        }
+    }
+}
+
+fn collect_taken_ids(workspace: &Workspace) -> HashSet<String> {
+    let mut taken = HashSet::new();
+    for arch in &workspace.archetypes {
+        record_taken(&mut taken, &arch.id);
+    }
+    for el in &workspace.elements {
+        collect_element_taken_ids(el, &mut taken);
+    }
+    for rel in &workspace.relationships {
+        if let Some(id) = &rel.id {
+            record_taken(&mut taken, id);
+        }
+    }
+    for selector in &workspace.selectors {
+        if let Some(alias) = &selector.alias {
+            record_taken(&mut taken, alias);
+        }
+        for rel in &selector.relationships {
+            if let Some(id) = &rel.id {
+                record_taken(&mut taken, id);
+            }
+        }
+    }
+    taken
+}
+
+fn collect_element_taken_ids(el: &Element, taken: &mut HashSet<String>) {
+    if el.kind != ElementKind::Group {
+        record_taken(taken, &el.id);
+    }
+    for child in &el.children {
+        collect_element_taken_ids(child, taken);
+    }
+    for rel in &el.relationships {
+        if let Some(id) = &rel.id {
+            record_taken(taken, id);
+        }
+    }
+}
+
+fn record_taken(taken: &mut HashSet<String>, id: &str) {
+    if !id.is_empty() {
+        taken.insert(id.to_ascii_lowercase());
+    }
+}
+
+fn synthesize_base_id(el: &Element) -> String {
+    let source = if !el.name.is_empty() {
+        el.name.as_str()
+    } else if let Some(target) = &el.instance_of {
+        target.as_str()
+    } else {
+        "element"
+    };
+    let mut out = String::new();
+    let mut word_index = 0usize;
+    for word in source.split(|c: char| !c.is_ascii_alphanumeric()) {
+        if word.is_empty() {
+            continue;
+        }
+        let mut chars = word.chars();
+        if let Some(first) = chars.next() {
+            if word_index == 0 {
+                out.push(first.to_ascii_lowercase());
+            } else {
+                out.push(first.to_ascii_uppercase());
+            }
+            for ch in chars {
+                out.push(ch.to_ascii_lowercase());
+            }
+            word_index += 1;
+        }
+    }
+    if out.is_empty() {
+        return "element".to_owned();
+    }
+    if out.as_bytes()[0].is_ascii_digit() {
+        out.insert(0, 'e');
+    }
+    out
+}
+
+fn allocate_unique_id(base: &str, taken: &mut HashSet<String>) -> String {
+    let lower = base.to_ascii_lowercase();
+    if taken.insert(lower) {
+        return base.to_owned();
+    }
+    let mut suffix = 2usize;
+    loop {
+        let candidate = format!("{base}{suffix}");
+        if taken.insert(candidate.to_ascii_lowercase()) {
+            return candidate;
+        }
+        suffix += 1;
+    }
+}
+
+#[derive(Default, Clone, Copy)]
+struct ExtraElementFields {
+    description: bool,
+    technology: bool,
+    tags: bool,
+    instances: bool,
+}
+
+struct Printer<'a> {
+    out: String,
+    plan: &'a WorkspacePlan,
+}
+
+impl Printer<'_> {
     fn push_indent(&mut self, depth: usize) {
         for _ in 0..depth {
             self.out.push_str("    ");
@@ -54,14 +357,17 @@ impl Printer {
             if !ws.archetypes.is_empty() {
                 self.print_archetypes(&ws.archetypes, 2);
             }
-            for el in &ws.elements {
-                self.print_element(el, 2);
+            let mut raw_path = Vec::new();
+            let mut scopes = Vec::new();
+            let plan = self.plan;
+            for (el, el_plan) in ws.elements.iter().zip(&plan.elements) {
+                self.print_element(el, el_plan, 2, &mut raw_path, &mut scopes);
             }
             for rel in &ws.relationships {
-                self.print_relationship(rel, 2);
+                self.print_relationship(rel, 2, &[], &[]);
             }
             for removed in &ws.removed_relationships {
-                self.print_removed_relationship(removed, 2);
+                self.print_removed_relationship(removed, 2, &[], &[]);
             }
             for selector in &ws.selectors {
                 self.print_selector(selector, 2);
@@ -289,26 +595,39 @@ impl Printer {
         self.out.push_str("}\n");
     }
 
-    fn print_element(&mut self, el: &Element, depth: usize) {
+    fn print_element(
+        &mut self,
+        el: &Element,
+        plan: &ElementPlan,
+        depth: usize,
+        raw_path: &mut Vec<String>,
+        scopes: &mut Vec<usize>,
+    ) {
         self.push_indent(depth);
         let tags_csv = (!el.tags.is_empty()).then(|| el.tags.join(","));
 
         if el.kind == ElementKind::Group {
             let _ = writeln!(self.out, "group {} {{", format_quoted(&el.name));
-            self.print_element_children(el, depth + 1, false, false, false, false);
+            scopes.push(plan.index);
+            self.print_element_children(
+                el,
+                plan,
+                depth + 1,
+                ExtraElementFields::default(),
+                raw_path,
+                scopes,
+            );
+            scopes.pop();
             self.push_indent(depth);
             self.out.push_str("}\n");
             return;
         }
 
-        if !el.id.is_empty() {
-            let _ = write!(self.out, "{} = ", el.id);
+        if !plan.printable_id.is_empty() {
+            let _ = write!(self.out, "{} = ", plan.printable_id);
         }
 
-        let mut extra_desc = false;
-        let mut extra_tech = false;
-        let mut extra_tags = false;
-        let mut extra_inst = false;
+        let mut extra = ExtraElementFields::default();
 
         match el.kind {
             ElementKind::Group => unreachable!(),
@@ -320,8 +639,8 @@ impl Printer {
                     el.url.as_deref(),
                 ]);
                 let _ = write!(self.out, "person {args}");
-                extra_tech = el.technology.is_some();
-                extra_inst = el.instances.is_some();
+                extra.technology = el.technology.is_some();
+                extra.instances = el.instances.is_some();
             }
             ElementKind::SoftwareSystem => {
                 let args = format_positional(&[
@@ -331,8 +650,8 @@ impl Printer {
                     el.url.as_deref(),
                 ]);
                 let _ = write!(self.out, "softwareSystem {args}");
-                extra_tech = el.technology.is_some();
-                extra_inst = el.instances.is_some();
+                extra.technology = el.technology.is_some();
+                extra.instances = el.instances.is_some();
             }
             ElementKind::Container => {
                 let args = format_positional(&[
@@ -343,7 +662,7 @@ impl Printer {
                     el.url.as_deref(),
                 ]);
                 let _ = write!(self.out, "container {args}");
-                extra_inst = el.instances.is_some();
+                extra.instances = el.instances.is_some();
             }
             ElementKind::Component => {
                 let args = format_positional(&[
@@ -354,7 +673,7 @@ impl Printer {
                     el.url.as_deref(),
                 ]);
                 let _ = write!(self.out, "component {args}");
-                extra_inst = el.instances.is_some();
+                extra.instances = el.instances.is_some();
             }
             ElementKind::CustomElement => {
                 let args = format_positional(&[
@@ -365,7 +684,7 @@ impl Printer {
                     el.url.as_deref(),
                 ]);
                 let _ = write!(self.out, "element {args}");
-                extra_inst = el.instances.is_some();
+                extra.instances = el.instances.is_some();
             }
             ElementKind::DeploymentEnvironment => {
                 let _ = write!(
@@ -373,10 +692,10 @@ impl Printer {
                     "deploymentEnvironment {}",
                     format_quoted(&el.name)
                 );
-                extra_desc = el.description.is_some();
-                extra_tech = el.technology.is_some();
-                extra_tags = !el.tags.is_empty();
-                extra_inst = el.instances.is_some();
+                extra.description = el.description.is_some();
+                extra.technology = el.technology.is_some();
+                extra.tags = !el.tags.is_empty();
+                extra.instances = el.instances.is_some();
             }
             ElementKind::DeploymentGroup => {
                 let _ = writeln!(self.out, "deploymentGroup {}", format_quoted(&el.name));
@@ -402,7 +721,7 @@ impl Printer {
                     el.url.as_deref(),
                 ]);
                 let _ = write!(self.out, "infrastructureNode {args}");
-                extra_inst = el.instances.is_some();
+                extra.instances = el.instances.is_some();
             }
             ElementKind::ContainerInstance | ElementKind::SoftwareSystemInstance => {
                 let kw = if el.kind == ElementKind::SoftwareSystemInstance {
@@ -410,14 +729,22 @@ impl Printer {
                 } else {
                     "containerInstance"
                 };
-                let target = el.instance_of.as_deref().unwrap_or("");
+                let target = el
+                    .instance_of
+                    .as_deref()
+                    .map_or_else(String::new, |t| self.plan.resolve_ref(t, raw_path, scopes));
                 let _ = write!(self.out, "{kw} {target}");
-                let groups_arg = if el.deployment_groups.is_empty() {
+                let resolved_groups: Vec<String> = el
+                    .deployment_groups
+                    .iter()
+                    .map(|dg| self.plan.resolve_ref(dg, raw_path, scopes))
+                    .collect();
+                let groups_arg = if resolved_groups.is_empty() {
                     None
-                } else if el.deployment_groups.len() == 1 {
-                    Some(format_token_or_quoted(&el.deployment_groups[0]))
+                } else if resolved_groups.len() == 1 {
+                    Some(format_token_or_quoted(&resolved_groups[0]))
                 } else {
-                    Some(format_quoted(&el.deployment_groups.join(",")))
+                    Some(format_quoted(&resolved_groups.join(",")))
                 };
                 let trailing = format_instance_trailing(
                     groups_arg.as_deref(),
@@ -427,17 +754,17 @@ impl Printer {
                 if !trailing.is_empty() {
                     let _ = write!(self.out, " {trailing}");
                 }
-                extra_desc = el.description.is_some();
-                extra_tech = el.technology.is_some();
-                extra_inst = el.instances.is_some();
+                extra.description = el.description.is_some();
+                extra.technology = el.technology.is_some();
+                extra.instances = el.instances.is_some();
             }
         }
 
         let extra_url = el.kind == ElementKind::DeploymentEnvironment && el.url.is_some();
-        let has_block = extra_desc
-            || extra_tech
-            || extra_tags
-            || extra_inst
+        let has_block = extra.description
+            || extra.technology
+            || extra.tags
+            || extra.instances
             || extra_url
             || el.group.is_some()
             || el.health_check.is_some()
@@ -456,14 +783,16 @@ impl Printer {
                 self.push_indent(depth + 1);
                 let _ = writeln!(self.out, "url {}", format_token_or_quoted(url));
             }
-            self.print_element_children(
-                el,
-                depth + 1,
-                extra_desc,
-                extra_tech,
-                extra_tags,
-                extra_inst,
-            );
+            let pushed_raw = !el.id.is_empty();
+            if pushed_raw {
+                raw_path.push(el.id.clone());
+            }
+            scopes.push(plan.index);
+            self.print_element_children(el, plan, depth + 1, extra, raw_path, scopes);
+            scopes.pop();
+            if pushed_raw {
+                raw_path.pop();
+            }
             self.push_indent(depth);
             self.out.push_str("}\n");
         } else {
@@ -474,25 +803,31 @@ impl Printer {
     fn print_element_children(
         &mut self,
         el: &Element,
+        plan: &ElementPlan,
         depth: usize,
-        extra_desc: bool,
-        extra_tech: bool,
-        extra_tags: bool,
-        extra_inst: bool,
+        extra: ExtraElementFields,
+        raw_path: &mut Vec<String>,
+        scopes: &mut Vec<usize>,
     ) {
-        if extra_desc && let Some(desc) = &el.description {
+        if extra.description
+            && let Some(desc) = &el.description
+        {
             self.push_indent(depth);
             let _ = writeln!(self.out, "description {}", format_quoted(desc));
         }
-        if extra_tech && let Some(tech) = &el.technology {
+        if extra.technology
+            && let Some(tech) = &el.technology
+        {
             self.push_indent(depth);
             let _ = writeln!(self.out, "technology {}", format_quoted(tech));
         }
-        if extra_tags && !el.tags.is_empty() {
+        if extra.tags && !el.tags.is_empty() {
             self.push_indent(depth);
             let _ = writeln!(self.out, "tags {}", format_quoted(&el.tags.join(",")));
         }
-        if extra_inst && let Some(inst) = &el.instances {
+        if extra.instances
+            && let Some(inst) = &el.instances
+        {
             self.push_indent(depth);
             let _ = writeln!(self.out, "instances {}", format_quoted(inst));
         }
@@ -518,14 +853,14 @@ impl Printer {
         for comps in &el.components {
             self.print_components_directive(comps, depth);
         }
-        for child in &el.children {
-            self.print_element(child, depth);
+        for (child, child_plan) in el.children.iter().zip(&plan.children) {
+            self.print_element(child, child_plan, depth, raw_path, scopes);
         }
         for rel in &el.relationships {
-            self.print_relationship(rel, depth);
+            self.print_relationship(rel, depth, raw_path, scopes);
         }
         for removed in &el.removed_relationships {
-            self.print_removed_relationship(removed, depth);
+            self.print_removed_relationship(removed, depth, raw_path, scopes);
         }
     }
 
@@ -546,20 +881,30 @@ impl Printer {
         self.out.push('\n');
     }
 
-    fn print_relationship(&mut self, rel: &Relationship, depth: usize) {
+    fn print_relationship(
+        &mut self,
+        rel: &Relationship,
+        depth: usize,
+        raw_path: &[String],
+        scopes: &[usize],
+    ) {
         self.push_indent(depth);
-        if let Some(id) = &rel.id {
+        if let Some(id) = &rel.id
+            && !id.is_empty()
+        {
             let _ = write!(self.out, "{id} = ");
         }
         if let Some(src) = &rel.source {
-            let _ = write!(self.out, "{src} ");
+            let resolved_src = self.plan.resolve_ref(src, raw_path, scopes);
+            let _ = write!(self.out, "{resolved_src} ");
         }
         if let Some(arch) = &rel.archetype {
             let _ = write!(self.out, "--{arch}->");
         } else {
             self.out.push_str("->");
         }
-        let _ = write!(self.out, " {}", rel.destination);
+        let resolved_dst = self.plan.resolve_ref(&rel.destination, raw_path, scopes);
+        let _ = write!(self.out, " {resolved_dst}");
         let tags_csv = (!rel.tags.is_empty()).then(|| rel.tags.join(","));
         let positional = format_positional(&[
             rel.description.as_deref(),
@@ -585,9 +930,19 @@ impl Printer {
         }
     }
 
-    fn print_removed_relationship(&mut self, removed: &RemovedRelationship, depth: usize) {
+    fn print_removed_relationship(
+        &mut self,
+        removed: &RemovedRelationship,
+        depth: usize,
+        raw_path: &[String],
+        scopes: &[usize],
+    ) {
         self.push_indent(depth);
-        let _ = writeln!(self.out, "{} -/> {}", removed.source, removed.destination);
+        let src = self.plan.resolve_ref(&removed.source, raw_path, scopes);
+        let dst = self
+            .plan
+            .resolve_ref(&removed.destination, raw_path, scopes);
+        let _ = writeln!(self.out, "{src} -/> {dst}");
     }
 
     fn print_properties_block(&mut self, props: &[(String, String)], depth: usize) {
@@ -648,9 +1003,11 @@ impl Printer {
             SelectorKind::Relationships => "!relationships",
         };
         let expr = match selector.kind {
-            SelectorKind::Element | SelectorKind::Relationship => {
-                format_token_or_quoted(&selector.expression)
+            SelectorKind::Element => {
+                let resolved = self.plan.resolve_ref(&selector.expression, &[], &[]);
+                format_token_or_quoted(&resolved)
             }
+            SelectorKind::Relationship => format_token_or_quoted(&selector.expression),
             SelectorKind::Elements | SelectorKind::Relationships => {
                 format_quoted(&selector.expression)
             }
@@ -682,8 +1039,13 @@ impl Printer {
         if !selector.perspectives.is_empty() {
             self.print_perspectives_block(&selector.perspectives, depth + 1);
         }
+        let (rel_raw_path, rel_scopes) = if selector.kind == SelectorKind::Element {
+            self.plan.scope_for_element(&selector.expression)
+        } else {
+            (&[][..], &[][..])
+        };
         for rel in &selector.relationships {
-            self.print_relationship(rel, depth + 1);
+            self.print_relationship(rel, depth + 1, rel_raw_path, rel_scopes);
         }
         self.push_indent(depth);
         self.out.push_str("}\n");
@@ -698,17 +1060,20 @@ impl Printer {
                 self.print_standard_view_block(view, depth, false);
             }
             ViewKind::SystemContext { scope } => {
-                let _ = write!(self.out, "systemContext {scope}");
+                let resolved = self.plan.resolve_ref(scope, &[], &[]);
+                let _ = write!(self.out, "systemContext {resolved}");
                 self.push_optional_positional(&[view.key.as_deref(), view.description.as_deref()]);
                 self.print_standard_view_block(view, depth, false);
             }
             ViewKind::Container { scope } => {
-                let _ = write!(self.out, "container {scope}");
+                let resolved = self.plan.resolve_ref(scope, &[], &[]);
+                let _ = write!(self.out, "container {resolved}");
                 self.push_optional_positional(&[view.key.as_deref(), view.description.as_deref()]);
                 self.print_standard_view_block(view, depth, false);
             }
             ViewKind::Component { scope } => {
-                let _ = write!(self.out, "component {scope}");
+                let resolved = self.plan.resolve_ref(scope, &[], &[]);
+                let _ = write!(self.out, "component {resolved}");
                 self.push_optional_positional(&[view.key.as_deref(), view.description.as_deref()]);
                 self.print_standard_view_block(view, depth, false);
             }
@@ -731,7 +1096,8 @@ impl Printer {
                 self.print_view_meta_block(view, depth);
             }
             ViewKind::Dynamic { scope, steps } => {
-                let _ = write!(self.out, "dynamic {}", format_view_scope(scope));
+                let resolved_scope = self.format_view_scope(scope);
+                let _ = write!(self.out, "dynamic {resolved_scope}");
                 self.push_optional_positional(&[view.key.as_deref(), view.description.as_deref()]);
                 let has_block = !steps.is_empty()
                     || view.title.is_some()
@@ -744,8 +1110,12 @@ impl Printer {
                         self.push_indent(depth + 1);
                         let _ = writeln!(self.out, "title {}", format_quoted(title));
                     }
+                    let (step_raw_path, step_scopes) = match scope {
+                        ViewScope::Element(id) => self.plan.scope_for_element(id),
+                        ViewScope::Wildcard => (&[][..], &[][..]),
+                    };
                     for step in steps {
-                        self.print_dynamic_step(step, depth + 1);
+                        self.print_dynamic_step(step, depth + 1, step_raw_path, step_scopes);
                     }
                     if let Some(layout) = &view.auto_layout {
                         self.print_autolayout(layout, depth + 1);
@@ -764,10 +1134,10 @@ impl Printer {
                 }
             }
             ViewKind::Deployment { scope, environment } => {
+                let resolved_scope = self.format_view_scope(scope);
                 let _ = write!(
                     self.out,
-                    "deployment {} {}",
-                    format_view_scope(scope),
+                    "deployment {resolved_scope} {}",
                     format_quoted(environment)
                 );
                 self.push_optional_positional(&[view.key.as_deref(), view.description.as_deref()]);
@@ -783,7 +1153,8 @@ impl Printer {
                 self.print_standard_view_block(view, depth, true);
             }
             ViewKind::Image { scope, source } => {
-                let _ = write!(self.out, "image {}", format_view_scope(scope));
+                let resolved_scope = self.format_view_scope(scope);
+                let _ = write!(self.out, "image {resolved_scope}");
                 if let Some(key) = &view.key {
                     let _ = write!(self.out, " {}", format_quoted(key));
                 }
@@ -821,6 +1192,13 @@ impl Printer {
         }
     }
 
+    fn format_view_scope(&self, scope: &ViewScope) -> String {
+        match scope {
+            ViewScope::Wildcard => "*".to_owned(),
+            ViewScope::Element(id) => self.plan.resolve_ref(id, &[], &[]),
+        }
+    }
+
     fn push_optional_positional(&mut self, slots: &[Option<&str>]) {
         let formatted = format_positional(slots);
         if !formatted.is_empty() {
@@ -853,7 +1231,10 @@ impl Printer {
                 let item = match sel {
                     ViewSelector::Wildcard => "*".to_owned(),
                     ViewSelector::ReluctantWildcard => "*?".to_owned(),
-                    ViewSelector::Item(s) => format_token_or_quoted(s),
+                    ViewSelector::Item(s) => {
+                        let resolved = self.plan.resolve_ref(s, &[], &[]);
+                        format_token_or_quoted(&resolved)
+                    }
                 };
                 let _ = write!(self.out, " {item}");
             }
@@ -864,7 +1245,8 @@ impl Printer {
             self.out.push_str("exclude");
             for sel in &view.excludes {
                 if let ViewSelector::Item(s) = sel {
-                    let _ = write!(self.out, " {}", format_token_or_quoted(s));
+                    let resolved = self.plan.resolve_ref(s, &[], &[]);
+                    let _ = write!(self.out, " {}", format_token_or_quoted(&resolved));
                 }
             }
             self.out.push('\n');
@@ -881,7 +1263,11 @@ impl Printer {
             self.out.push_str("animation {\n");
             for frame in &view.animations {
                 self.push_indent(depth + 2);
-                self.out.push_str(&frame.join(" "));
+                let resolved_frame: Vec<String> = frame
+                    .iter()
+                    .map(|item| self.plan.resolve_ref(item, &[], &[]))
+                    .collect();
+                self.out.push_str(&resolved_frame.join(" "));
                 self.out.push('\n');
             }
             self.push_indent(depth + 1);
@@ -931,7 +1317,13 @@ impl Printer {
         self.out.push('\n');
     }
 
-    fn print_dynamic_step(&mut self, step: &DynamicStep, depth: usize) {
+    fn print_dynamic_step(
+        &mut self,
+        step: &DynamicStep,
+        depth: usize,
+        raw_path: &[String],
+        scopes: &[usize],
+    ) {
         self.push_indent(depth);
         if let Some(order) = &step.order {
             let _ = write!(self.out, "{order}: ");
@@ -942,7 +1334,9 @@ impl Printer {
                 destination,
                 technology,
             } => {
-                let _ = write!(self.out, "{source} -> {destination}");
+                let resolved_src = self.plan.resolve_ref(source, raw_path, scopes);
+                let resolved_dst = self.plan.resolve_ref(destination, raw_path, scopes);
+                let _ = write!(self.out, "{resolved_src} -> {resolved_dst}");
                 self.push_optional_positional(&[
                     step.description.as_deref(),
                     technology.as_deref(),
@@ -1085,13 +1479,6 @@ fn has_configuration(cfg: &Configuration) -> bool {
         || cfg.visibility.is_some()
         || !cfg.users.is_empty()
         || !cfg.properties.is_empty()
-}
-
-fn format_view_scope(scope: &ViewScope) -> &str {
-    match scope {
-        ViewScope::Wildcard => "*",
-        ViewScope::Element(id) => id.as_str(),
-    }
 }
 
 fn format_positional(slots: &[Option<&str>]) -> String {
