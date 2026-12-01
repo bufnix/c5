@@ -6,7 +6,7 @@ mise.local.toml
 result
 
 # Rust
-target/
+target
 mutants.out/
 **/*.rs.bk
 **/fuzz/artifacts/
