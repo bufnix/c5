@@ -148,6 +148,10 @@ fi
 description = "Build release binaries in the dist profile"
 run = "cargo build --profile dist --locked"
 
+[tasks.render]
+description = "Render a CDSL file to PNG and SVG: mise run render -- <file.cdsl> [out-dir]"
+run = "scripts/render.sh"
+
 [tasks.hooks]
 description = "Install prek Git hooks (prek.toml) for pre-commit and pre-push"
 run = "prek install --hook-type pre-commit --hook-type pre-push"

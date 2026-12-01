@@ -14,3 +14,6 @@ mutants.out/
 
 # macOS
 .DS_Store
+
+# Render output
+build/

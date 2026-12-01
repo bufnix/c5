@@ -1,0 +1,33 @@
+ws diagrammer | Compact DSL to rendered Structurizr diagrams
+p author: Diagram Author | Writes CDSL and runs the render script
+
+sys pipeline: Render Pipeline | Turns one compact source file into Structurizr diagrams
+  ct cdsl: CDSL Source [.cdsl] | Workspace definition kept in version control
+  ct cli: diagrammer CLI [Rust] | Parses CDSL and prints official Structurizr DSL
+  ct dsl: Official DSL [.dsl] | Structurizr workspace written to the build directory
+  ct validate: Structurizr CLI [Docker] | Validates the workspace and exports PlantUML
+  ct plantuml: PlantUML [Docker] | Renders the exported source to PNG and SVG
+
+author -> cdsl | Writes
+cdsl -> cli | Transpiles
+cli -> dsl | Emits
+dsl -> validate | Validates and exports
+validate -> plantuml | Renders
+plantuml -> author | Returns PNG and SVG diagrams
+
+views
+ctx pipeline SystemContext * lr
+ct pipeline Containers * lr
+
+dyn pipeline Render | From CDSL to an image
+  author -> cdsl | Writes
+  cdsl -> cli | Transpiles
+  cli -> dsl | Emits
+  dsl -> validate | Validates
+  validate -> plantuml | Renders
+  plantuml -> author | Done
+
+styles
+el Person: shape Person bg #08427b color #fff
+el Software System: bg #1168bd color #fff
+el Container: shape RoundedBox bg #438dd5 color #fff
