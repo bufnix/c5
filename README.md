@@ -2,7 +2,7 @@
 
 A transpiler between Structurizr DSL for C4 diagrams and C5, the Compact Context Container Component Code model. Write architecture models in a compact, token-efficient `.cdsl` syntax, or convert existing `.dsl` workspaces back and forth.
 
-See `docs/reference.html` for the grammar and `examples/` for paired `.dsl` and `.cdsl` workspaces.
+See [`docs/reference.html`](docs/reference.html) for the grammar and [`examples/`](examples/) for paired `.dsl` and `.cdsl` workspaces.
 
 <table>
 <tr>
