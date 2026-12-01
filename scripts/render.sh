@@ -23,7 +23,6 @@ input=$1
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 stem=$(basename "$input")
-stem=${stem%.compact.cdsl}
 stem=${stem%.cdsl}
 out=${2:-$root/build/render/$stem}
 input_abs=$(cd "$(dirname "$input")" && pwd)/$(basename "$input")

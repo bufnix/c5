@@ -144,15 +144,15 @@ fn run_verify(args: &[String]) -> ExitCode {
         let Some(name) = file_name.to_str() else {
             continue;
         };
-        if let Some(stem) = name.strip_suffix(".compact.cdsl") {
+        if let Some(stem) = name.strip_suffix(".cdsl") {
             stems.insert(stem.to_owned());
-        } else if let Some(stem) = name.strip_suffix(".official.dsl") {
+        } else if let Some(stem) = name.strip_suffix(".dsl") {
             stems.insert(stem.to_owned());
         }
     }
 
     if stems.is_empty() {
-        eprintln!("{dir}: no *.compact.cdsl / *.official.dsl pairs found");
+        eprintln!("{dir}: no *.cdsl / *.dsl pairs found");
         return ExitCode::FAILURE;
     }
 
@@ -181,8 +181,8 @@ fn run_verify(args: &[String]) -> ExitCode {
 }
 
 fn verify_pair(dir: &Path, stem: &str) -> Result<(usize, usize, usize), String> {
-    let compact_path = dir.join(format!("{stem}.compact.cdsl"));
-    let official_path = dir.join(format!("{stem}.official.dsl"));
+    let compact_path = dir.join(format!("{stem}.cdsl"));
+    let official_path = dir.join(format!("{stem}.dsl"));
 
     let compact_src = fs::read_to_string(&compact_path)
         .map_err(|err| format!("{}: {err}", compact_path.display()))?;

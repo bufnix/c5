@@ -14,8 +14,8 @@ fn example_pairs_round_trip() {
     ];
 
     for stem in stems {
-        let compact_path = examples_dir.join(format!("{stem}.compact.cdsl"));
-        let official_path = examples_dir.join(format!("{stem}.official.dsl"));
+        let compact_path = examples_dir.join(format!("{stem}.cdsl"));
+        let official_path = examples_dir.join(format!("{stem}.dsl"));
 
         let compact_src = fs::read_to_string(&compact_path)
             .unwrap_or_else(|err| panic!("failed to read {}: {err}", compact_path.display()));
