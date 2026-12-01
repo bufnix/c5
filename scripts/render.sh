@@ -43,8 +43,8 @@ cargo build --quiet --release --manifest-path "$root/Cargo.toml" -p diagrammer-c
 echo "==> transpile"
 rm -rf "$out"
 mkdir -p "$out/puml" "$out/diagrams" "$out/site"
-"$root/target/release/diagrammer" check "$input_abs"
-"$root/target/release/diagrammer" cdsl2dsl "$input_abs" > "$out/workspace.dsl"
+"$root/target/release/c5" check "$input_abs"
+"$root/target/release/c5" expand "$input_abs" > "$out/workspace.dsl"
 
 structurizr() {
   docker run --rm -v "$out:/usr/local/structurizr" structurizr/structurizr "$@"

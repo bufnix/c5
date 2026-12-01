@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 
 [[bin]]
-name = "diagrammer"
+name = "c5"
 path = "src/main.rs"
 
 [lints]

@@ -8,11 +8,11 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some("check") => run_check(&args[1..]),
-        Some("cdsl2dsl") => run_cdsl2dsl(&args[1..]),
-        Some("dsl2cdsl") => run_dsl2cdsl(&args[1..]),
+        Some("compact") => run_compact(&args[1..]),
+        Some("expand") => run_expand(&args[1..]),
         Some("verify") => run_verify(&args[1..]),
         _ => {
-            eprintln!("usage: diagrammer <check|cdsl2dsl|dsl2cdsl|verify> <path>");
+            eprintln!("usage: c5 <check|compact|expand|verify> <path>");
             ExitCode::from(2)
         }
     }
@@ -20,7 +20,7 @@ fn main() -> ExitCode {
 
 fn run_check(args: &[String]) -> ExitCode {
     let [path] = args else {
-        eprintln!("usage: diagrammer check <file>");
+        eprintln!("usage: c5 check <file>");
         return ExitCode::FAILURE;
     };
 
@@ -69,9 +69,9 @@ fn run_check(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn run_cdsl2dsl(args: &[String]) -> ExitCode {
+fn run_expand(args: &[String]) -> ExitCode {
     let [path] = args else {
-        eprintln!("usage: diagrammer cdsl2dsl <file>");
+        eprintln!("usage: c5 expand <file>");
         return ExitCode::FAILURE;
     };
 
@@ -95,9 +95,9 @@ fn run_cdsl2dsl(args: &[String]) -> ExitCode {
     }
 }
 
-fn run_dsl2cdsl(args: &[String]) -> ExitCode {
+fn run_compact(args: &[String]) -> ExitCode {
     let [path] = args else {
-        eprintln!("usage: diagrammer dsl2cdsl <file>");
+        eprintln!("usage: c5 compact <file>");
         return ExitCode::FAILURE;
     };
 
@@ -123,7 +123,7 @@ fn run_dsl2cdsl(args: &[String]) -> ExitCode {
 
 fn run_verify(args: &[String]) -> ExitCode {
     let [dir] = args else {
-        eprintln!("usage: diagrammer verify <dir>");
+        eprintln!("usage: c5 verify <dir>");
         return ExitCode::FAILURE;
     };
 
