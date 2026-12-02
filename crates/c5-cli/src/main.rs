@@ -2,8 +2,10 @@ use std::collections::BTreeSet;
 use std::env;
 use std::fs;
 use std::io::{self, Read};
-use std::path::Path;
-use std::process::ExitCode;
+use std::path::{Path, PathBuf};
+use std::process::{self, ExitCode};
+use std::thread;
+use std::time::Duration;
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -12,8 +14,9 @@ fn main() -> ExitCode {
         Some("compact") => run_compact(&args[1..]),
         Some("expand") => run_expand(&args[1..]),
         Some("verify") => run_verify(&args[1..]),
+        Some("watch") => run_watch(&args[1..]),
         _ => {
-            eprintln!("usage: c5 <check|compact|expand|verify> <path>");
+            eprintln!("usage: c5 <check|compact|expand|verify|watch> <path>");
             ExitCode::from(2)
         }
     }
@@ -130,6 +133,74 @@ fn run_compact(args: &[String]) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn run_watch(args: &[String]) -> ExitCode {
+    let (input, output) = match args {
+        [input] => {
+            let out = default_watch_output(Path::new(input));
+            (PathBuf::from(input), out)
+        }
+        [input, flag, output] if flag == "-o" || flag == "--output" => {
+            (PathBuf::from(input), PathBuf::from(output))
+        }
+        _ => {
+            eprintln!("usage: c5 watch <file.cdsl> [-o <output.dsl>]");
+            return ExitCode::from(2);
+        }
+    };
+
+    let mut last_content = match fs::read_to_string(&input) {
+        Ok(text) => text,
+        Err(err) => {
+            eprintln!("{}: {err}", input.display());
+            return ExitCode::FAILURE;
+        }
+    };
+
+    if let Err(err) = expand_to_file(&last_content, &output) {
+        eprintln!("{}: {err}", input.display());
+        return ExitCode::FAILURE;
+    }
+    eprintln!("c5 watch: {} -> {}", input.display(), output.display());
+
+    loop {
+        thread::sleep(Duration::from_millis(500));
+        let Ok(content) = fs::read_to_string(&input) else {
+            continue;
+        };
+        if content == last_content {
+            continue;
+        }
+        last_content = content;
+        match expand_to_file(&last_content, &output) {
+            Ok(()) => eprintln!("c5 watch: updated {}", output.display()),
+            Err(err) => eprintln!("{}: {err}", input.display()),
+        }
+    }
+}
+
+fn default_watch_output(input: &Path) -> PathBuf {
+    match input.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => parent.join("workspace.dsl"),
+        _ => PathBuf::from("workspace.dsl"),
+    }
+}
+
+fn expand_to_file(content: &str, output: &Path) -> Result<(), String> {
+    let workspace = c5::parse_cdsl(content).map_err(|err| err.to_string())?;
+    let dsl = c5::print_official(&workspace);
+    let file_name = output
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("workspace.dsl");
+    let tmp_name = format!(".{file_name}.c5-tmp-{}", process::id());
+    let tmp_path = output.with_file_name(tmp_name);
+    fs::write(&tmp_path, dsl).map_err(|err| format!("{}: {err}", tmp_path.display()))?;
+    fs::rename(&tmp_path, output).map_err(|err| {
+        let _ = fs::remove_file(&tmp_path);
+        format!("{}: {err}", output.display())
+    })
 }
 
 fn run_verify(args: &[String]) -> ExitCode {
