@@ -528,10 +528,9 @@ impl Printer {
 
         let mut merged: Vec<(Vec<&str>, Vec<&str>, &Relationship)> = Vec::new();
         for (rel, dsts) in by_source {
-            if rel.id.is_none()
-                && let Some(src) = rel.source.as_deref()
-            {
-                if let Some((prev_srcs, prev_dsts, prev_rel)) = merged.last_mut()
+            if let Some(src) = rel.source.as_deref() {
+                if rel.id.is_none()
+                    && let Some((prev_srcs, prev_dsts, prev_rel)) = merged.last_mut()
                     && !prev_srcs.is_empty()
                     && prev_rel.id.is_none()
                     && *prev_dsts == dsts
