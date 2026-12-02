@@ -10,10 +10,14 @@ C5 commands:
   expand <file|->
   compact <file|->
   verify <dir>
+  watch <file.cdsl> [-o <output.dsl>]
 
 Structurizr commands (-w <file.cdsl> and -w - are expanded automatically):
   validate, export, inspect, list, merge, push, pull, local, playground,
   server, branches, create, delete, lock, unlock, generate, version, help
+
+Live preview:
+  local [<file.cdsl>|<dir>]
 EOF
 }
 
@@ -23,7 +27,7 @@ if [ "$#" -eq 0 ]; then
 fi
 
 case "$1" in
-  check|expand|compact|verify)
+  check|expand|compact|verify|watch)
     exec /usr/local/bin/c5 "$@"
     ;;
   -h|--help|help)
@@ -34,8 +38,17 @@ esac
 
 tmp_dir=""
 tmp_local=""
+watch_pid=""
+java_pid=""
 
 cleanup() {
+  trap - EXIT INT TERM
+  if [ -n "$watch_pid" ]; then
+    kill "$watch_pid" 2>/dev/null || true
+  fi
+  if [ -n "$java_pid" ]; then
+    kill "$java_pid" 2>/dev/null || true
+  fi
   if [ -n "$tmp_local" ]; then
     OLD_IFS=$IFS
     IFS='
@@ -55,6 +68,24 @@ trap cleanup EXIT INT TERM
 ensure_tmp_dir() {
   if [ -z "$tmp_dir" ]; then
     tmp_dir=$(mktemp -d)
+  fi
+}
+
+find_cdsl_in_dir() {
+  dir=$1
+  if [ -f "$dir/workspace.cdsl" ]; then
+    printf '%s' "$dir/workspace.cdsl"
+    return
+  fi
+  found=""
+  n=0
+  for f in "$dir"/*.cdsl; do
+    [ -f "$f" ] || continue
+    found=$f
+    n=$((n + 1))
+  done
+  if [ "$n" -eq 1 ]; then
+    printf '%s' "$found"
   fi
 }
 
@@ -92,19 +123,56 @@ ${out}"
 }
 
 if [ "$1" = "local" ]; then
+  shift
+  cdsl_src=""
   data_dir="."
-  if [ "$#" -ge 2 ]; then
-    case "$2" in
-      -*) ;;
-      *) data_dir=$2 ;;
-    esac
-  fi
-  if [ -f "$data_dir/workspace.cdsl" ]; then
-    if [ ! -f "$data_dir/workspace.dsl" ] || [ "$data_dir/workspace.cdsl" -nt "$data_dir/workspace.dsl" ]; then
-      /usr/local/bin/c5 expand "$data_dir/workspace.cdsl" > "$data_dir/workspace.dsl"
+  expect_w=0
+  for arg in "$@"; do
+    if [ "$expect_w" -eq 1 ]; then
+      expect_w=0
+      cdsl_src=$arg
+      continue
     fi
+    case "$arg" in
+      -w|--workspace)
+        expect_w=1
+        ;;
+      -w=*)
+        cdsl_src=${arg#-w=}
+        ;;
+      --workspace=*)
+        cdsl_src=${arg#--workspace=}
+        ;;
+      *.cdsl)
+        cdsl_src=$arg
+        ;;
+      -*)
+        ;;
+      *)
+        data_dir=$arg
+        ;;
+    esac
+  done
+
+  if [ -n "$cdsl_src" ]; then
+    data_dir=$(dirname "$cdsl_src")
+  else
+    cdsl_src=$(find_cdsl_in_dir "$data_dir")
   fi
-  exec java -Dserver.port="${PORT:-8080}" -Dio.netty.noUnsafe=true --enable-native-access=ALL-UNNAMED -jar /usr/local/structurizr.war "$@"
+
+  if [ -n "$cdsl_src" ]; then
+    dsl_out="$data_dir/workspace.dsl"
+    /usr/local/bin/c5 expand "$cdsl_src" > "$dsl_out"
+    export STRUCTURIZR_AUTOREFRESHINTERVAL="${STRUCTURIZR_AUTOREFRESHINTERVAL:-1000}"
+    /usr/local/bin/c5 watch "$cdsl_src" -o "$dsl_out" &
+    watch_pid=$!
+    java -Dserver.port="${PORT:-8080}" -Dio.netty.noUnsafe=true --enable-native-access=ALL-UNNAMED -jar /usr/local/structurizr.war local "$data_dir" &
+    java_pid=$!
+    wait "$java_pid"
+    exit $?
+  fi
+
+  exec java -Dserver.port="${PORT:-8080}" -Dio.netty.noUnsafe=true --enable-native-access=ALL-UNNAMED -jar /usr/local/structurizr.war local "$data_dir"
 fi
 
 count=$#
