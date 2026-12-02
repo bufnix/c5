@@ -2,7 +2,7 @@
 
 A transpiler between Structurizr DSL for C4 diagrams and C5, the Compact Context Container Component Code model. Write architecture models in a compact, token-efficient `.cdsl` syntax, or convert existing `.dsl` workspaces back and forth.
 
-See [`docs/reference.html`](docs/reference.html) for the grammar and [`examples/`](examples/) for paired `.dsl` and `.cdsl` workspaces.
+See [`docs/reference.md`](docs/reference.md) for the C5 language reference, [`docs/reference.html`](docs/reference.html) for the side-by-side C4 comparison, and [`examples/`](examples/) for paired `.dsl` and `.cdsl` workspaces.
 
 <table>
 <tr>
@@ -96,10 +96,22 @@ c5 check examples/03-big-bank.dsl
 c5 verify examples
 ```
 
-- `expand <file>` transpiles `.cdsl` to Structurizr `.dsl` on stdout.
-- `compact <file>` transpiles Structurizr `.dsl` to `.cdsl` on stdout.
+- `expand <file|->` transpiles `.cdsl` to Structurizr `.dsl` on stdout.
+- `compact <file|->` transpiles Structurizr `.dsl` to `.cdsl` on stdout.
 - `check <file>` parses a `.cdsl` or `.dsl` file and prints element, relationship, and view counts.
 - `verify <dir>` checks each `.cdsl` and `.dsl` pair for equivalence and round-trips both ways.
+
+## Docker CLI
+
+`Dockerfile` packages `c5` with Structurizr built from its Apache-2.0 source repository. Passing `-w <file.cdsl>` or `-w -` to any Structurizr command expands the input to `.dsl` first.
+
+```sh
+docker build -t c5 .
+docker run --rm -v "$PWD:/usr/local/structurizr" c5 validate -w diagrams/render-pipeline.cdsl
+docker run --rm -v "$PWD:/usr/local/structurizr" c5 export -w diagrams/render-pipeline.cdsl -f plantuml -o build/puml
+docker run --rm -i c5 validate -w - < diagrams/render-pipeline.cdsl
+docker run --rm -i c5 compact - < examples/01-getting-started.dsl
+```
 
 ## Rendering
 
