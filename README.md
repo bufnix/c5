@@ -100,13 +100,15 @@ c5 verify examples
 - `compact <file|->` transpiles Structurizr `.dsl` to `.cdsl` on stdout.
 - `check <file>` parses a `.cdsl` or `.dsl` file and prints element, relationship, and view counts.
 - `verify <dir>` checks each `.cdsl` and `.dsl` pair for equivalence and round-trips both ways.
+- `watch <file.cdsl> [-o <output.dsl>]` expands a `.cdsl` file to `workspace.dsl` (or the `-o` path) and re-expands on save.
 
 ## Docker CLI
 
-`Dockerfile` packages `c5` with Structurizr built from its Apache-2.0 source repository. Passing `-w <file.cdsl>` or `-w -` to any Structurizr command expands the input to `.dsl` first.
+`Dockerfile` packages `c5` with Structurizr built from its Apache-2.0 source repository. Passing `-w <file.cdsl>` or `-w -` to any Structurizr command expands the input to `.dsl` first. `local` watches a `.cdsl` file, keeps `workspace.dsl` in sync, and enables browser auto-refresh.
 
 ```sh
 docker build -t c5 .
+docker run --rm -it -p 8080:8080 -v "$PWD:/usr/local/structurizr" c5 local smm.cdsl
 docker run --rm -v "$PWD:/usr/local/structurizr" c5 validate -w diagrams/render-pipeline.cdsl
 docker run --rm -v "$PWD:/usr/local/structurizr" c5 export -w diagrams/render-pipeline.cdsl -f plantuml -o build/puml
 docker run --rm -i c5 validate -w - < diagrams/render-pipeline.cdsl
