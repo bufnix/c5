@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use std::env;
 use std::fs;
+use std::io::{self, Read};
 use std::path::Path;
 use std::process::ExitCode;
 
@@ -69,13 +70,23 @@ fn run_check(args: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
+fn read_input(path: &str) -> Result<String, io::Error> {
+    if path == "-" {
+        let mut buf = String::new();
+        io::stdin().read_to_string(&mut buf)?;
+        Ok(buf)
+    } else {
+        fs::read_to_string(path)
+    }
+}
+
 fn run_expand(args: &[String]) -> ExitCode {
     let [path] = args else {
-        eprintln!("usage: c5 expand <file>");
+        eprintln!("usage: c5 expand <file|->");
         return ExitCode::FAILURE;
     };
 
-    let content = match fs::read_to_string(path) {
+    let content = match read_input(path) {
         Ok(text) => text,
         Err(err) => {
             eprintln!("{path}: {err}");
@@ -97,11 +108,11 @@ fn run_expand(args: &[String]) -> ExitCode {
 
 fn run_compact(args: &[String]) -> ExitCode {
     let [path] = args else {
-        eprintln!("usage: c5 compact <file>");
+        eprintln!("usage: c5 compact <file|->");
         return ExitCode::FAILURE;
     };
 
-    let content = match fs::read_to_string(path) {
+    let content = match read_input(path) {
         Ok(text) => text,
         Err(err) => {
             eprintln!("{path}: {err}");
