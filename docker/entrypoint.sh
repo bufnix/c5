@@ -17,7 +17,7 @@ Structurizr commands (-w <file.cdsl> and -w - are expanded automatically):
   server, branches, create, delete, lock, unlock, generate, version, help
 
 Live preview:
-  local [<file.cdsl>|<dir>]
+  local [<file.cdsl>...|<dir>]
 EOF
 }
 
@@ -38,13 +38,15 @@ esac
 
 tmp_dir=""
 tmp_local=""
-watch_pid=""
+watch_pids=""
 java_pid=""
 
 cleanup() {
   trap - EXIT INT TERM
-  if [ -n "$watch_pid" ]; then
-    kill "$watch_pid" 2>/dev/null || true
+  if [ -n "$watch_pids" ]; then
+    for pid in $watch_pids; do
+      kill "$pid" 2>/dev/null || true
+    done
   fi
   if [ -n "$java_pid" ]; then
     kill "$java_pid" 2>/dev/null || true
@@ -68,24 +70,6 @@ trap cleanup EXIT INT TERM
 ensure_tmp_dir() {
   if [ -z "$tmp_dir" ]; then
     tmp_dir=$(mktemp -d)
-  fi
-}
-
-find_cdsl_in_dir() {
-  dir=$1
-  if [ -f "$dir/workspace.cdsl" ]; then
-    printf '%s' "$dir/workspace.cdsl"
-    return
-  fi
-  found=""
-  n=0
-  for f in "$dir"/*.cdsl; do
-    [ -f "$f" ] || continue
-    found=$f
-    n=$((n + 1))
-  done
-  if [ "$n" -eq 1 ]; then
-    printf '%s' "$found"
   fi
 }
 
@@ -124,13 +108,16 @@ ${out}"
 
 if [ "$1" = "local" ]; then
   shift
-  cdsl_src=""
+  cdsl_files=""
+  cdsl_count=0
   data_dir="."
   expect_w=0
   for arg in "$@"; do
     if [ "$expect_w" -eq 1 ]; then
       expect_w=0
-      cdsl_src=$arg
+      cdsl_files="${cdsl_files}${cdsl_files:+
+}${arg}"
+      cdsl_count=$((cdsl_count + 1))
       continue
     fi
     case "$arg" in
@@ -138,13 +125,21 @@ if [ "$1" = "local" ]; then
         expect_w=1
         ;;
       -w=*)
-        cdsl_src=${arg#-w=}
+        val=${arg#-w=}
+        cdsl_files="${cdsl_files}${cdsl_files:+
+}${val}"
+        cdsl_count=$((cdsl_count + 1))
         ;;
       --workspace=*)
-        cdsl_src=${arg#--workspace=}
+        val=${arg#--workspace=}
+        cdsl_files="${cdsl_files}${cdsl_files:+
+}${val}"
+        cdsl_count=$((cdsl_count + 1))
         ;;
       *.cdsl)
-        cdsl_src=$arg
+        cdsl_files="${cdsl_files}${cdsl_files:+
+}${arg}"
+        cdsl_count=$((cdsl_count + 1))
         ;;
       -*)
         ;;
@@ -154,19 +149,52 @@ if [ "$1" = "local" ]; then
     esac
   done
 
-  if [ -n "$cdsl_src" ]; then
-    data_dir=$(dirname "$cdsl_src")
-  else
-    cdsl_src=$(find_cdsl_in_dir "$data_dir")
+  if [ "$cdsl_count" -eq 0 ]; then
+    for f in "$data_dir"/*.cdsl; do
+      [ -f "$f" ] || continue
+      cdsl_files="${cdsl_files}${cdsl_files:+
+}${f}"
+      cdsl_count=$((cdsl_count + 1))
+    done
   fi
 
-  if [ -n "$cdsl_src" ]; then
-    dsl_out="$data_dir/workspace.dsl"
-    /usr/local/bin/c5 expand "$cdsl_src" > "$dsl_out"
+  if [ "$cdsl_count" -gt 0 ]; then
+    ensure_tmp_dir
     export STRUCTURIZR_AUTOREFRESHINTERVAL="${STRUCTURIZR_AUTOREFRESHINTERVAL:-1000}"
-    /usr/local/bin/c5 watch "$cdsl_src" -o "$dsl_out" &
-    watch_pid=$!
-    java -Dserver.port="${PORT:-8080}" -Dio.netty.noUnsafe=true --enable-native-access=ALL-UNNAMED -jar /usr/local/structurizr.war local "$data_dir" &
+
+    if [ "$cdsl_count" -eq 1 ]; then
+      dsl_out="$tmp_dir/workspace.dsl"
+      /usr/local/bin/c5 expand "$cdsl_files" > "$dsl_out"
+      /usr/local/bin/c5 watch "$cdsl_files" -o "$dsl_out" &
+      watch_pids="$!"
+    else
+      export STRUCTURIZR_WORKSPACES="${STRUCTURIZR_WORKSPACES:-*}"
+      idx=1
+      OLD_IFS=$IFS
+      IFS='
+'
+      for src in $cdsl_files; do
+        IFS=$OLD_IFS
+        base=$(basename "$src" .cdsl)
+        slug=$(printf '%s' "$base" | tr -cs 'A-Za-z0-9_-' '-' | sed 's/^-*//; s/-*$//')
+        if [ -n "$slug" ]; then
+          ws_dir="$tmp_dir/${idx}-${slug}"
+        else
+          ws_dir="$tmp_dir/${idx}"
+        fi
+        mkdir -p "$ws_dir"
+        dsl_out="$ws_dir/workspace.dsl"
+        /usr/local/bin/c5 expand "$src" > "$dsl_out"
+        /usr/local/bin/c5 watch "$src" -o "$dsl_out" &
+        watch_pids="${watch_pids}${watch_pids:+ }$!"
+        idx=$((idx + 1))
+        IFS='
+'
+      done
+      IFS=$OLD_IFS
+    fi
+
+    java -Dserver.port="${PORT:-8080}" -Dio.netty.noUnsafe=true --enable-native-access=ALL-UNNAMED -jar /usr/local/structurizr.war local "$tmp_dir" &
     java_pid=$!
     wait "$java_pid"
     exit $?
