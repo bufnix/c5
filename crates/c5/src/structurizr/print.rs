@@ -31,6 +31,7 @@ struct WorkspacePlan {
     dotted_paths: Vec<String>,
     raw_paths: Vec<Vec<String>>,
     scope_ancestors: Vec<Vec<usize>>,
+    is_deployment: Vec<bool>,
     element_paths: HashMap<String, usize>,
     element_flat: HashMap<String, usize>,
     scope_descendants: HashMap<usize, HashMap<String, usize>>,
@@ -44,6 +45,7 @@ impl WorkspacePlan {
             dotted_paths: Vec::new(),
             raw_paths: Vec::new(),
             scope_ancestors: Vec::new(),
+            is_deployment: Vec::new(),
             element_paths: HashMap::new(),
             element_flat: HashMap::new(),
             scope_descendants: HashMap::new(),
@@ -61,6 +63,7 @@ impl WorkspacePlan {
                     &mut raw_path_stack,
                     &mut printable_path_stack,
                     &mut scope_stack,
+                    false,
                 )
             })
             .collect();
@@ -70,6 +73,7 @@ impl WorkspacePlan {
             dotted_paths: builder.dotted_paths,
             raw_paths: builder.raw_paths,
             scope_ancestors: builder.scope_ancestors,
+            is_deployment: builder.is_deployment,
             element_paths: builder.element_paths,
             element_flat: builder.element_flat,
             scope_descendants: builder.scope_descendants,
@@ -121,6 +125,18 @@ impl WorkspacePlan {
             (&[], &[])
         }
     }
+
+    fn is_deployment_ref(&self, raw: &str) -> bool {
+        if let Some(idx) = self.resolve_element_index(raw, &[], &[]) {
+            return self.is_deployment[idx];
+        }
+        if let Some((head, _)) = raw.split_once('.')
+            && let Some(idx) = self.resolve_element_index(head, &[], &[])
+        {
+            return self.is_deployment[idx];
+        }
+        false
+    }
 }
 
 struct PlanBuilder {
@@ -128,6 +144,7 @@ struct PlanBuilder {
     dotted_paths: Vec<String>,
     raw_paths: Vec<Vec<String>>,
     scope_ancestors: Vec<Vec<usize>>,
+    is_deployment: Vec<bool>,
     element_paths: HashMap<String, usize>,
     element_flat: HashMap<String, usize>,
     scope_descendants: HashMap<usize, HashMap<String, usize>>,
@@ -141,9 +158,13 @@ impl PlanBuilder {
         raw_path_stack: &mut Vec<String>,
         printable_path_stack: &mut Vec<String>,
         scope_stack: &mut Vec<usize>,
+        in_deployment: bool,
     ) -> ElementPlan {
         let index = self.next_index;
         self.next_index += 1;
+
+        let el_is_deployment = in_deployment || is_deployment_kind(el.kind);
+        self.is_deployment.push(el_is_deployment);
 
         let is_group = el.kind == ElementKind::Group;
         let printable_id = if is_group {
@@ -191,6 +212,7 @@ impl PlanBuilder {
                     raw_path_stack,
                     printable_path_stack,
                     scope_stack,
+                    el_is_deployment,
                 )
             })
             .collect();
@@ -352,28 +374,7 @@ impl Printer<'_> {
             || !ws.removed_relationships.is_empty()
             || !ws.selectors.is_empty();
         if has_model {
-            self.push_indent(1);
-            self.out.push_str("model {\n");
-            if !ws.archetypes.is_empty() {
-                self.print_archetypes(&ws.archetypes, 2);
-            }
-            let mut raw_path = Vec::new();
-            let mut scopes = Vec::new();
-            let plan = self.plan;
-            for (el, el_plan) in ws.elements.iter().zip(&plan.elements) {
-                self.print_element(el, el_plan, 2, &mut raw_path, &mut scopes);
-            }
-            for rel in &ws.relationships {
-                self.print_relationship(rel, 2, &[], &[]);
-            }
-            for removed in &ws.removed_relationships {
-                self.print_removed_relationship(removed, 2, &[], &[]);
-            }
-            for selector in &ws.selectors {
-                self.print_selector(selector, 2);
-            }
-            self.push_indent(1);
-            self.out.push_str("}\n");
+            self.print_model(ws);
         }
 
         let has_styles = !ws.styles.rules.is_empty()
@@ -419,6 +420,156 @@ impl Printer<'_> {
         }
 
         self.out.push_str("}\n");
+    }
+
+    fn print_model(&mut self, ws: &Workspace) {
+        self.push_indent(1);
+        self.out.push_str("model {\n");
+        if !ws.archetypes.is_empty() {
+            self.print_archetypes(&ws.archetypes, 2);
+        }
+        let mut raw_path = Vec::new();
+        let mut scopes = Vec::new();
+        let plan = self.plan;
+
+        if !ws.elements.iter().any(contains_deployment_environment) {
+            for (el, el_plan) in ws.elements.iter().zip(&plan.elements) {
+                self.print_element(el, el_plan, 2, &mut raw_path, &mut scopes);
+            }
+            for rel in &ws.relationships {
+                self.print_relationship(rel, 2, &[], &[]);
+            }
+            for removed in &ws.removed_relationships {
+                self.print_removed_relationship(removed, 2, &[], &[]);
+            }
+            for selector in &ws.selectors {
+                self.print_selector(selector, 2);
+            }
+            self.push_indent(1);
+            self.out.push_str("}\n");
+            return;
+        }
+
+        let mut deployment_rel_ids = HashSet::new();
+        for el in &ws.elements {
+            collect_deployment_relationship_ids(el, false, &mut deployment_rel_ids);
+        }
+
+        let empty_aliases = HashSet::new();
+        let mut static_rels = Vec::new();
+        let mut deployment_rels = Vec::new();
+        for rel in &ws.relationships {
+            if self.is_deployment_relationship(rel, &empty_aliases) {
+                if let Some(id) = &rel.id
+                    && !id.is_empty()
+                {
+                    deployment_rel_ids.insert(id.as_str());
+                }
+                deployment_rels.push(rel);
+            } else {
+                static_rels.push(rel);
+            }
+        }
+
+        let mut static_removed = Vec::new();
+        let mut deployment_removed = Vec::new();
+        for removed in &ws.removed_relationships {
+            if self.is_deployment_removed_relationship(removed) {
+                deployment_removed.push(removed);
+            } else {
+                static_removed.push(removed);
+            }
+        }
+
+        let mut deployment_aliases = HashSet::new();
+        let mut static_selectors = Vec::new();
+        let mut deployment_selectors = Vec::new();
+        for selector in &ws.selectors {
+            if self.is_deployment_selector(selector, &deployment_rel_ids, &deployment_aliases) {
+                if let Some(alias) = &selector.alias
+                    && !alias.is_empty()
+                {
+                    deployment_aliases.insert(alias.as_str());
+                }
+                for rel in &selector.relationships {
+                    if let Some(id) = &rel.id
+                        && !id.is_empty()
+                    {
+                        deployment_rel_ids.insert(id.as_str());
+                    }
+                }
+                deployment_selectors.push(selector);
+            } else {
+                static_selectors.push(selector);
+            }
+        }
+
+        for (el, el_plan) in ws.elements.iter().zip(&plan.elements) {
+            if !contains_deployment_environment(el) {
+                self.print_element(el, el_plan, 2, &mut raw_path, &mut scopes);
+            }
+        }
+        for rel in static_rels {
+            self.print_relationship(rel, 2, &[], &[]);
+        }
+        for removed in static_removed {
+            self.print_removed_relationship(removed, 2, &[], &[]);
+        }
+        for selector in static_selectors {
+            self.print_selector(selector, 2);
+        }
+        for (el, el_plan) in ws.elements.iter().zip(&plan.elements) {
+            if contains_deployment_environment(el) {
+                self.print_element(el, el_plan, 2, &mut raw_path, &mut scopes);
+            }
+        }
+        for rel in deployment_rels {
+            self.print_relationship(rel, 2, &[], &[]);
+        }
+        for removed in deployment_removed {
+            self.print_removed_relationship(removed, 2, &[], &[]);
+        }
+        for selector in deployment_selectors {
+            self.print_selector(selector, 2);
+        }
+
+        self.push_indent(1);
+        self.out.push_str("}\n");
+    }
+
+    fn is_deployment_relationship(
+        &self,
+        rel: &Relationship,
+        deployment_aliases: &HashSet<&str>,
+    ) -> bool {
+        let is_dep_endpoint =
+            |raw: &str| self.plan.is_deployment_ref(raw) || deployment_aliases.contains(raw);
+        rel.source.as_deref().is_some_and(is_dep_endpoint) || is_dep_endpoint(&rel.destination)
+    }
+
+    fn is_deployment_removed_relationship(&self, removed: &RemovedRelationship) -> bool {
+        self.plan.is_deployment_ref(&removed.source)
+            || self.plan.is_deployment_ref(&removed.destination)
+    }
+
+    fn is_deployment_selector(
+        &self,
+        selector: &Selector,
+        deployment_rel_ids: &HashSet<&str>,
+        deployment_aliases: &HashSet<&str>,
+    ) -> bool {
+        match selector.kind {
+            SelectorKind::Elements | SelectorKind::Relationships => true,
+            SelectorKind::Element => {
+                self.plan.is_deployment_ref(&selector.expression)
+                    || deployment_aliases.contains(selector.expression.as_str())
+                    || selector
+                        .relationships
+                        .iter()
+                        .any(|rel| self.is_deployment_relationship(rel, deployment_aliases))
+            }
+            SelectorKind::Relationship => deployment_rel_ids.contains(selector.expression.as_str()),
+        }
     }
 
     fn print_directives(&mut self, directives: &Directives, depth: usize) {
@@ -1471,6 +1622,46 @@ impl Printer<'_> {
         }
         self.push_indent(depth);
         self.out.push_str("}\n");
+    }
+}
+
+fn is_deployment_kind(kind: ElementKind) -> bool {
+    matches!(
+        kind,
+        ElementKind::DeploymentEnvironment
+            | ElementKind::DeploymentGroup
+            | ElementKind::DeploymentNode
+            | ElementKind::InfrastructureNode
+            | ElementKind::ContainerInstance
+            | ElementKind::SoftwareSystemInstance
+    )
+}
+
+fn contains_deployment_environment(el: &Element) -> bool {
+    match el.kind {
+        ElementKind::DeploymentEnvironment => true,
+        ElementKind::Group => el.children.iter().any(contains_deployment_environment),
+        _ => false,
+    }
+}
+
+fn collect_deployment_relationship_ids<'a>(
+    el: &'a Element,
+    in_deployment: bool,
+    ids: &mut HashSet<&'a str>,
+) {
+    let el_is_deployment = in_deployment || is_deployment_kind(el.kind);
+    if el_is_deployment {
+        for rel in &el.relationships {
+            if let Some(id) = &rel.id
+                && !id.is_empty()
+            {
+                ids.insert(id.as_str());
+            }
+        }
+    }
+    for child in &el.children {
+        collect_deployment_relationship_ids(child, el_is_deployment, ids);
     }
 }
 
