@@ -221,7 +221,9 @@ fn lex_line(
             continue;
         }
 
-        if let Some((kind, next_pos)) = lex_arrow(input, pos, end) {
+        if b == b'-'
+            && let Some((kind, next_pos)) = lex_arrow(input, pos, end)
+        {
             tokens.push(Token {
                 kind,
                 line: line_num,
@@ -320,6 +322,10 @@ fn lex_line(
         let mut in_url = false;
         while pos < end {
             let cur = bytes[pos];
+            if !cur.is_ascii() {
+                pos += utf8_char_len(input, pos, end);
+                continue;
+            }
             if cur == b' ' || cur == b'\t' || cur == b'|' || cur == b']' || cur == b')' {
                 break;
             }
@@ -335,7 +341,7 @@ fn lex_line(
                     }
                     break;
                 }
-                if lex_arrow(input, pos, end).is_some() {
+                if cur == b'-' && lex_arrow(input, pos, end).is_some() {
                     break;
                 }
             }
@@ -405,7 +411,14 @@ fn lex_quoted(
     ))
 }
 
+fn utf8_char_len(input: &str, pos: usize, end: usize) -> usize {
+    input[pos..end].chars().next().map_or(1, char::len_utf8)
+}
+
 fn lex_arrow(input: &str, pos: usize, end: usize) -> Option<(TokenKind, usize)> {
+    if pos >= end || input.as_bytes()[pos] != b'-' {
+        return None;
+    }
     let rest = &input[pos..end];
     if rest.starts_with("->") {
         return Some((TokenKind::Arrow, pos + 2));
